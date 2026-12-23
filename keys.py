@@ -1,0 +1,99 @@
+"""App-க்குள் இருந்தே key சேமித்து connect. Key-ஐ screen-க்கு ஒருபோதும் திருப்பி அனுப்பாது."""
+import base64, json
+import ai, startup
+import angel as N
+import kite as K
+
+FIELDS = dict(gemini=("api_key",), angel=N.FIELDS, kite=("api_key", "api_secret"))
+
+
+def load(kind):
+    try:
+        return json.loads((K.DIR / f"{kind}.json").read_text(encoding="utf-8-sig"))
+    except Exception:
+        return {}
+
+
+def saved(kind):
+    if kind == "gemini":
+        return bool(ai.key())
+    d = load(kind)
+    return all(d.get(f) for f in FIELDS[kind])
+
+
+def status():
+    ok = dict(gemini=ai.state == "OK", angel=bool(N.session["jwt"]), kite=bool(K.client))
+    return {k: "✅ connect ஆச்சு" if ok[k] else "💾 key இருக்கு, connect ஆகலை" if saved(k) else "✖ key இல்லை"
+            for k in FIELDS}
+
+
+def save(kind, values):
+    """காலியாக விட்ட box-க்கு பழைய value இருக்கும். பிரச்சனை என்றால் அதன் விளக்கம்."""
+    new = {f: str(values.get(f, "")).strip()[:200] for f in FIELDS[kind]}
+    data = {f: new[f] or load(kind).get(f, "") for f in FIELDS[kind]}
+    if kind == "angel" and new["totp_secret"]:
+        s = data["totp_secret"] = new["totp_secret"].replace(" ", "").upper()
+        try:
+            base64.b32decode(s + "=" * (-len(s) % 8))
+            assert len(s) >= 16
+        except Exception:
+            return "TOTP secret தப்பு. 6 இலக்க code இல்லை; QR கீழே உள்ள நீள எழுத்து (A-Z, 2-7)."
+    if kind == "gemini":
+        if not new["api_key"] and not ai.key():
+            return "Key போடு."
+    elif not all(data.values()):
+        return "எல்லா box-ஐயும் நிரப்பு."
+    K.DIR.mkdir(parents=True, exist_ok=True)
+    if kind == "gemini":
+        if new["api_key"]:
+            (startup.FILE.parent / "gemini.txt").write_text(new["api_key"], encoding="utf-8")
+        ai.chat("hi", "machan", [], ("calm", ""))           # உடனே test
+        return "Gemini connect ஆச்சு." if ai.state == "OK" else f"Gemini: {ai.state}"
+    (K.DIR / f"{kind}.json").write_text(json.dumps(data, indent=2), encoding="utf-8")
+    K._cache.clear()
+    if kind == "angel":
+        N.session["jwt"] = None
+        try:
+            N.login(data)                                   # ஒரே ஒரு முயற்சி (account lock ஆகாமல்)
+        except Exception as ex:
+            return f"Angel fail: {str(ex)[:80]}"
+        return "Angel One connect ஆச்சு."
+    K.client = None
+    K.SESSION.unlink(missing_ok=True)
+    return ""                                               # Kite: அடுத்து browser login
+
+
+# Settings tab: app.py இதை page-ல் சேர்க்கும் (ui/index.html-ஐ நம்பாது)
+PANEL = r"""
+<style>#cfgbtn{position:fixed;left:12px;bottom:12px;width:175px;z-index:5;background:#f5b81f;color:#111;font-weight:700}
+#cfg{position:fixed;inset:0;z-index:6;background:#000b;display:flex;align-items:center;justify-content:center}#cfg[hidden],#cfg form[hidden]{display:none}
+#cfg>div{width:380px;max-width:94vw;max-height:94vh;overflow:auto;background:#111628;border:1px solid #c9a24a;border-radius:14px;padding:16px}
+#cfg input,#cfg form button{display:block;width:100%;margin-top:8px}#cfg .tabs{display:flex;gap:6px;margin:10px 0}#cfg .tabs button{flex:1}#cfg .on{border-color:#f5b81f;color:#111;font-weight:700}</style>
+<button type="button" id="cfgbtn">⚙ Settings · v9</button>
+<div id="cfg" hidden><div><div style="display:flex;justify-content:space-between;align-items:center"><b>Connect settings</b><button type="button" id="cfgx">✕</button></div>
+<div class="tabs"><button type="button" data-tab="angel">Angel One</button><button type="button" data-tab="kite">Kite</button><button type="button" data-tab="gemini">Gemini AI</button></div>
+<div class="mut" id="cfgst"></div>
+<form data-kind="angel" hidden><input type="password" name="api_key" placeholder="API key" autocomplete="new-password"><input type="text" name="client_code" placeholder="Client ID" autocomplete="new-password"><input type="password" name="mpin" placeholder="MPIN" autocomplete="new-password"><input type="password" name="totp_secret" placeholder="TOTP secret (QR கீழே உள்ள நீள key)" autocomplete="new-password"><div class="mut">smartapi.angelone.in. Save ஆனதை மாற்ற அந்த box மட்டும் நிரப்பு.</div><button>Save &amp; Connect</button></form><form data-kind="kite" hidden><input type="password" name="api_key" placeholder="API key" autocomplete="new-password"><input type="password" name="api_secret" placeholder="API secret" autocomplete="new-password"><div class="mut">Live data-க்கு ₹500/மாதம் plan. Redirect URL: <span id="cfgurl"></span></div><button>Save &amp; Connect</button></form><form data-kind="gemini" hidden><input type="password" name="api_key" placeholder="API key" autocomplete="new-password"><div class="mut">aistudio.google.com/api-keys</div><button>Save &amp; Connect</button></form><div class="mut" id="cfgnote" style="margin-top:8px"></div></div></div>
+<script>(() => {
+const el = id => document.getElementById(id), forms = [...document.querySelectorAll("#cfg form")];
+let tab = "angel", status = {};
+const show = () => {
+  forms.forEach(f => f.hidden = f.dataset.kind !== tab);
+  document.querySelectorAll("#cfg [data-tab]").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+  el("cfgst").textContent = status[tab] || "";
+};
+const call = async body => {
+  const r = await (await post("/api/keys", body)).json();
+  status = r.status; show(); return r.note;
+};
+el("cfgbtn").onclick = () => { el("cfg").hidden = false; el("cfgnote").textContent = ""; show(); call({}).catch(() => el("cfgnote").textContent = "App lock-ல் இருக்கு. முதல்ல திற."); };
+el("cfgx").onclick = () => el("cfg").hidden = true;
+document.querySelectorAll("#cfg [data-tab]").forEach(b => b.onclick = () => { tab = b.dataset.tab; el("cfgnote").textContent = ""; show(); });
+el("cfgurl").textContent = location.origin + "/kite";
+forms.forEach(f => f.onsubmit = async e => {
+  e.preventDefault(); el("cfgnote").textContent = "Connect பண்றேன்...";
+  try { el("cfgnote").textContent = await call({kind: f.dataset.kind, values: Object.fromEntries(new FormData(f))}); f.reset(); }
+  catch { el("cfgnote").textContent = "ஆகலை. App lock-ல் இருக்கா பாரு."; }
+});
+})();</script>
+"""
