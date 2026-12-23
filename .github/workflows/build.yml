@@ -1,0 +1,22 @@
+name: Build Windows app
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt pyinstaller
+      - run: python test_app.py
+      - run: python test_alerts.py
+      - run: pyinstaller --noconfirm --windowed --noupx --name VelNanban --icon ui/assets/icon.ico --version-file version_info.txt --add-data "ui;ui" --collect-data yfinance --collect-all webview --collect-all curl_cffi --collect-data tzdata --collect-all speech_recognition --collect-all sounddevice --collect-all kiteconnect app.py
+      - run: Invoke-WebRequest "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile MicrosoftEdgeWebview2Setup.exe
+      - run: choco install innosetup -y --no-progress
+      - run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer.iss'
+      - uses: actions/upload-artifact@v4
+        with: { name: VelNanban-Setup, path: installer/VelNanban-Setup.exe }
+      - name: Attach to GitHub Release (only when you push a tag like v5.0.0)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with: { files: installer/VelNanban-Setup.exe }
