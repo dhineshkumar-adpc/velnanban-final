@@ -36,6 +36,7 @@ def create(core, on_open, on_touch):
         g.FillEllipse(SolidBrush(rgb(color)), float(x - rx), float(y - ry), float(rx * 2), float(ry * 2))
 
     def render(*_):
+        talk = time.time() < float(core.talk or 0)
         msg = core.snapshot()["msg"]
         now = time.time()
         if msg["id"] != st["id"]:
@@ -53,7 +54,7 @@ def create(core, on_open, on_touch):
             fmt.Trimming = StringTrimming.EllipsisWord
             g.DrawString(st["text"], font, SolidBrush(rgb("f3f4f6")), RectangleF(10.0, 9.0, 190.0, 96.0), fmt)
         g.SmoothingMode = SmoothingMode.AntiAlias
-        g.TranslateTransform(70.0, float(122 + (5 * math.sin(now * 9) if core.talk else 2 * math.sin(now * 2))))      # வேல்: 70 x 105
+        g.TranslateTransform(70.0, float(122 + (5 * math.sin(now * 9) if talk else 2 * math.sin(now * 2))))      # வேல்: 70 x 105
         g.ScaleTransform(0.7, 0.7)
         oval(g, "0f9d6a", 88, 45, 11, 26)                   # மயிலிறகு
         oval(g, "1c6dd0", 90, 36, 7, 7)
@@ -74,7 +75,7 @@ def create(core, on_open, on_touch):
         for x in (27, 73):
             oval(g, "ff8a65", x, 69, 5, 4)
         mouth = Pen(rgb("3a1d00"), 3.0)
-        if core.talk and int(now * 7) % 2:
+        if talk and int(now * 7) % 2:
             oval(g, "3a1d00", 50, 76, 7, 6)
         elif st["mood"] in ("angry", "sad"):
             g.DrawArc(mouth, 39.0, 72.0, 22.0, 14.0, 200.0, 140.0)

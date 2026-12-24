@@ -3,13 +3,17 @@ import pandas as pd
 import engine as E
 import preopen
 
-done, pending, tally, shown, spoken = set(), [], {}, {}, {}
+done, pending, tally, shown, spoken, today = set(), [], {}, {}, {}, []
 
 
 def update(label, raw, now):
     """(screen வரி, பேச வேண்டியது அல்லது None)"""
     if now.weekday() > 4 or not "09:15" <= f"{now:%H:%M}" < "15:20":
         return "", None
+    if today != [now.date()]:
+        today[:] = [now.date()]
+        for store in (done, pending, tally, shown):
+            store.clear()
     closed = E.to_5min(raw, now)
     for p in [p for p in pending if p[0] == label and p[1] in closed.index]:
         c, t = closed.loc[p[1]], tally.setdefault(label, [0, 0])

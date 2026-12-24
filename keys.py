@@ -68,9 +68,10 @@ PANEL = r"""
 <style>#cfgbtn{position:fixed;left:12px;bottom:12px;width:175px;z-index:5;background:#f5b81f;color:#111;font-weight:700}
 #cfg{position:fixed;inset:0;z-index:6;background:#000b;display:flex;align-items:center;justify-content:center}#cfg[hidden],#cfg form[hidden]{display:none}
 #cfg>div{width:380px;max-width:94vw;max-height:94vh;overflow:auto;background:#111628;border:1px solid #c9a24a;border-radius:14px;padding:16px}
-#cfg input,#cfg form button{display:block;width:100%;margin-top:8px}#cfg .tabs{display:flex;gap:6px;margin:10px 0}#cfg .tabs button{flex:1}#cfg .on{border-color:#f5b81f;color:#111;font-weight:700}#vbar{position:fixed;left:12px;bottom:62px;width:175px;z-index:5;font-size:12px}#fc{margin-bottom:6px;color:#f5b81f;line-height:1.5}#vbar button{padding:4px 7px}#vvol{flex:1;min-width:0;width:60px}</style>
+#cfg input,#cfg form button{display:block;width:100%;margin-top:8px}#cfg .tabs{display:flex;gap:6px;margin:10px 0}#cfg .tabs button{flex:1}#cfg .on{border-color:#f5b81f;color:#111;font-weight:700}#vbar{position:fixed;left:12px;bottom:62px;width:175px;z-index:5;font-size:12px}#fc{margin-bottom:6px;color:#f5b81f;line-height:1.5}#vbar button{padding:4px 7px}#vvol{flex:1;min-width:0;width:60px}#sbox{position:fixed;bottom:6px;left:50%;transform:translateX(-50%);width:440px;max-width:60vw;z-index:4;border-radius:14px;padding:8px 14px;text-align:center;font-size:12px;color:#fff;box-shadow:0 8px 24px #0009;line-height:1.5}#sbox b{display:block;font-size:26px}#sbox[hidden]{display:none}#sbox.green{background:#0f8a4b}#sbox.red{background:#b4232c}#sbox.yellow{background:#f5b81f;color:#111}#sbox.grey{background:#2a3045}</style>
+<div id="sbox" hidden></div>
 <div id="vbar"><div id="fc"></div><div style="display:flex;gap:4px"><button type="button" id="vmute">🔊</button><input type="range" id="vvol" min="0" max="100"><button type="button" id="vlang">தமிழ்</button></div></div>
-<button type="button" id="cfgbtn">⚙ Settings · v16</button>
+<button type="button" id="cfgbtn">⚙ Settings · v20</button>
 <div id="cfg" hidden><div><div style="display:flex;justify-content:space-between;align-items:center"><b>Settings</b><button type="button" id="cfgx">✕</button></div>
 <div class="tabs"><button type="button" data-tab="angel">Angel One</button><button type="button" data-tab="kite">Kite</button><button type="button" data-tab="gemini">Gemini AI</button><button type="button" data-tab="copy">© Copyright</button></div>
 <div class="mut" id="cfgst"></div>
@@ -98,19 +99,33 @@ forms.forEach(f => f.onsubmit = async e => {
   try { el("cfgnote").textContent = await call({kind: f.dataset.kind, values: Object.fromEntries(new FormData(f))}); f.reset(); }
   catch { el("cfgnote").textContent = "ஆகலை. App lock-ல் இருக்கா பாரு."; }
 });
-let sent = null, cur = {};
+let sent = null, cur = {}, restored = false;
 const pref = d => post("/api/prefs", d).catch(() => {});
 el("vmute").onclick = () => pref({mute: !cur.mute});
 el("vvol").onchange = () => pref({volume: +el("vvol").value, mute: false});
 el("vlang").onclick = () => pref({lang: cur.lang === "en" ? "ta" : "en"});
 setInterval(async () => {
-  if (picked() && picked() !== sent) { sent = picked(); await pref({selected: sent}); }
   try { cur = await (await fetch("/api/state")).json(); } catch { return; }
+  if (cur.locked) return;
+  if (!restored) { restored = true; if (cur.selected) tab = cur.selected; }
+  if (picked() && picked() !== sent) { sent = picked(); await pref({selected: sent}); }
   el("vmute").textContent = cur.mute ? "🔇" : "🔊";
   el("vlang").textContent = cur.lang === "en" ? "English" : "தமிழ்";
   if (document.activeElement !== el("vvol")) el("vvol").value = cur.volume;
+  const x = cur.box || {}, sb = el("sbox");
+  sb.hidden = !x.box;
+  if (x.box) {
+    sb.className = x.color;
+    const t = x.stats || {early:{n:0,right:0,net:0}, confirmed:{n:0,right:0,net:0}};
+    const line = (n, v) => `${n} ${v.right}/${v.n} சரி, தவறு ${v.n - v.right}, நிகரம் ${v.net}`;
+    sb.replaceChildren(Object.assign(document.createElement("b"), {textContent: x.box}), ...(x.side ? [
+      `${x.name} · ${x.side} · வலிமை ${x.strength}/3 · ${x.points} pts (${x.pct}%) · ${x.age}s · data ${x.check}`,
+      `வேகம்: ${x.momentum} · 5 நிமிட முடிவு: ${x.close} · TRADE CHANCE: ${x.chance} (${x.reason})`,
+      [x.run, x.notes].filter(Boolean).join(" · "), line("Early", t.early) + " | " + line("Confirmed", t.confirmed)]
+      : [x.check]).map(v => Object.assign(document.createElement("div"), {textContent: v})));
+  }
   el("fc").textContent = (cur.indexes.find(i => i.name === sent) || {}).forecast || "";
-}, 1000);
+}, 500);
 })();</script>
 """
 PANEL = PANEL.replace("__CPR__", brand.HTML).replace("<style>", "<style>" + brand.STYLE, 1)

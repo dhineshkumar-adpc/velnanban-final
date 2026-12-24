@@ -103,7 +103,16 @@ for _ in range(3):
         pass
 assert len(sent) == 1
 # அவசர alert இருக்கும்போது வெட்டிப் பேச்சு சேராது, repeat வராது
-c.queue = [("calm", "சும்மா", False), ("alert", "எடு", True), ("alert", "எடு", True)]
+c.queue = [("calm", B.IDLE_TALK[0][1].format(name=c.name), False), ("calm", "பதில்", False), ("alert", "எடு", True), ("alert", "எடு", True)]
 c.front = "main"; c.flush()
-assert c.msg["text"].count("எடு") == 1 and "சும்மா" not in c.msg["text"], c.msg["text"]
+assert c.msg["text"].count("எடு") == 1 and "பதில்" in c.msg["text"] and B.IDLE_TALK[0][1].format(name=c.name) not in c.msg["text"], c.msg["text"]
 print("NEAT OK")
+
+# scalping: ஒரே candle-ல் "ரத்து" ஒரு முறைக்கு மேல் வராது
+import fast, datetime as dt
+bars = pd.DataFrame(dict(Open=25300.0, High=25310.0, Low=25290.0, Close=25300.0), index=pd.date_range("2026-01-06 09:15", periods=30, freq="5min", tz=E.IST))
+f, said = fast.Fast(), []
+for i, p in enumerate([25300] + [25310, 25290] * 20):
+    said.append(f.update(p, now.replace(hour=11, minute=45) + dt.timedelta(seconds=i), bars)[1])
+assert sum("ரத்து" in (s or "") for s in said) <= 1
+print("SCALP OK")

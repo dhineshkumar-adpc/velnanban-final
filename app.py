@@ -1,5 +1,8 @@
 """வேல் நண்பன் - desktop trading companion. Indication மட்டும்; order எதுவும் போடாது."""
-import asyncio, hashlib, json, os, re, secrets, sys, tempfile, threading, time, datetime as dt
+import boot
+if __name__ == "__main__":
+    boot.start()          # கனமான import-களுக்கு முன்: உடனே "திறக்கிறது" காட்டு
+import hashlib, json, os, re, secrets, sys, tempfile, threading, time, datetime as dt
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import engine as E
@@ -12,6 +15,7 @@ import ai
 import keys
 import preopen
 import forecast
+import fast
 import petwin
 
 ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).parent))
@@ -45,6 +49,7 @@ class Core:
         K.enabled = self.cfg["source"] == "kite"
         self.locked = bool(self.cfg["lock"])
         self.tts = {}
+        self.bars, self.fast, self.box = {}, {}, {}
         self.selected, self.talk = self.cfg.get("selected"), False
         for label in self.cfg["stocks"]:
             self.track(label)
@@ -56,6 +61,7 @@ class Core:
         self.indexes, self.updated, self.error = [], "", ""
         self.notify = lambda title, text: None
         self.queue, self.background = [], False
+        self.qlock = threading.RLock()
         self.pending, self.mood, self.asking, self.recent = [], "calm", False, {}
         self.quiet_since = time.time()
         self.ear = ""
@@ -91,7 +97,8 @@ class Core:
         return bool(data)
 
     def say(self, mood, text, urgent=False):
-        self.queue.append((mood, text, urgent))
+        with self.qlock:
+            self.queue.append((mood, text, urgent))
 
     def flush(self):
         with self.speaking:
@@ -101,11 +108,15 @@ class Core:
         """ஒரு சுற்றில் வந்த எல்லா பேச்சையும் ஒரே செய்தியாக சொல்."""
         if not self.queue:
             return
-        if any(q[2] for q in self.queue):
-            self.queue = [q for q in self.queue if q[2]]
-        self.queue = list({q[1]: q for q in self.queue}.values())
-        ordered = sorted(self.queue, key=lambda q: not q[2])     # அவசரம் முதலில்; எதுவும் தொலையாது
-        items, self.queue = ordered[:3], ordered[3:]
+        with self.qlock:
+            if any(q[2] for q in self.queue):     # அவசரம் இருந்தால் சும்மா பேச்சு மட்டும் நீக்கு; alert, பதில் எதுவும் தொலையாது
+                idle = {t.format(name=self.name) for _, t in B.IDLE_TALK}
+                self.queue = [q for q in self.queue if q[1] not in idle]
+            self.queue = list({q[1]: q for q in self.queue}.values())
+            ordered = sorted(self.queue, key=lambda q: not q[2])     # அவசரம் முதலில்
+            items, self.queue = ordered[:3], ordered[3:]
+        if not items:
+            return
         urgent = any(u for *_, u in items)
         mood = next((m for m, _, u in items if u), items[0][0])
         text = B.casual(mood, " ".join(t for _, t, _ in items))
@@ -113,7 +124,7 @@ class Core:
         text = ai.translate(text) if english else B.tamil(text)
         self.quiet_since = time.time()
         if urgent and B.idle_seconds() > 180:
-            mood, text = "angry", f"டேய் {self.name}! எங்கடா போன? சீக்கிரம் வா! " + text
+            mood, text = "angry", ("Hey, where are you? Come quickly! " if english else f"டேய் {self.name}! எங்கடா போன? சீக்கிரம் வா! ") + text
         self.mood = mood
         audio = self.voice(text)
         with self.lock:
@@ -131,11 +142,14 @@ class Core:
 
     def ask(self, text):
         self.asking = True
-        self.queue.insert(0, ("love", B.tamil(text), True))
+        with self.qlock:
+            self.queue.insert(0, ("love", B.tamil(text), True))
 
     def step(self):
         now, out, errors = self.now(), [], []
         speak = self.mode == "run"
+        if self.selected not in self.symbols():
+            self.selected = None
         if self.day != now.date():          # புது நாள்: பழைய நினைவுகளை அழி
             self.day = now.date()
             for store in (self.heard, self.said, self.closed, self.exited, self.recent, self.pending):
@@ -177,6 +191,7 @@ class Core:
                     item["note"] += (" · " if item["note"] else "") + f"கடைசி data {raw.index[-1]:%d/%m %H:%M}"
                 if not self.demo:
                     preopen.apply(label, ticker, raw, now, item)
+                self.bars[label] = (ticker, E.to_5min(raw, now), item)
                 item["forecast"], call = forecast.update(label, raw, now)
                 if speak and call:
                     self.say("alert", call)
@@ -319,7 +334,7 @@ class Core:
 
     def prefs(self, d):
         if "talking" in d:
-            self.talk = bool(d["talking"])
+            self.talk = time.time() + 20 if d["talking"] else 0
         if d.get("selected") in self.symbols():
             self.selected = d["selected"]
             self.setting("selected", self.selected)
@@ -329,6 +344,28 @@ class Core:
             self.setting("volume", max(0, min(100, d["volume"])))
         if "mute" in d:
             self.setting("mute", bool(d["mute"]))
+
+    def fast_loop(self):
+        """தேர்ந்த index-ஐ விநாடிக்கு ஒரு முறை பார்த்து பெரிய box தயாரி."""
+        while True:
+            time.sleep(1)
+            try:
+                now, label = self.now(), self.selected or "NIFTY 50"
+                if self.demo or label not in self.bars or now.weekday() > 4 or not "09:15" <= f"{now:%H:%M}" < "15:30":
+                    self.box = {}
+                    continue
+                ticker, bars, item = self.bars[label]
+                if label not in self.fast:
+                    self.fast[label] = fast.Fast(K.DIR / f"scalp-{label.replace(' ', '')}.json")
+                signal = {"call": 1, "put": -1}.get(item.get("kind"), 0) if "எடுக்கலாம்" in item.get("title", "") else 0
+                price = preopen.quote(ticker) if label in E.SYMBOLS else None
+                box, say = self.fast[label].update(price, now, bars, signal)
+                self.box = dict(box, name=label, stats=self.fast[label].stats())
+                if say and self.mode == "run" and not self.locked:
+                    self.say("alert", f"{E.NAMES[label]}. {say}", True)
+                    threading.Thread(target=self.flush, daemon=True).start()     # scalping நிற்கக் கூடாது
+            except Exception as ex:
+                self.box = dict(box="DATA NOT RELIABLE", color="grey", check=str(ex)[:60])
 
     def symbols(self):
         return {**E.SYMBOLS, **self.cfg["stocks"]}
@@ -443,7 +480,7 @@ class Core:
 
     def snapshot(self):
         with self.lock:
-            s = dict(volume=self.cfg.get("volume", 90), mute=self.cfg.get("mute", False), lang=self.cfg.get("lang", "ta"),
+            s = dict(box=self.box, volume=self.cfg.get("volume", 90), mute=self.cfg.get("mute", False), lang=self.cfg.get("lang", "ta"),
                      selected=self.selected, user=self.name, mode=self.mode, front=self.front, demo=bool(self.demo), msg=self.msg, ear=self.ear,
                      indexes=B.tamil(self.indexes), updated=self.updated, error=self.error,
                      source="kite" if K.enabled else "yahoo", stocks=list(self.cfg["stocks"]),
@@ -466,6 +503,36 @@ class Core:
 
 def num(x):
     return None if x is None or x != x else round(float(x), 2)
+
+
+def saved_window(w):
+    """முதல் முறை / screen-க்கு வெளியே என்றால் maximized."""
+    import webview
+    try:
+        if w and any(s.x - 50 <= w["x"] < s.x + s.width - 100 and s.y - 10 <= w["y"] < s.y + s.height - 100
+                     for s in webview.screens):
+            return dict(width=w["width"], height=w["height"], x=w["x"], y=w["y"], maximized=w["max"])
+    except Exception:
+        pass
+    return dict(maximized=True)
+
+
+def remember_window(core, win):
+    state = dict(core.cfg.get("window") or dict(width=1366, height=760, x=40, y=40, max=True))
+
+    def resized(width, height):
+        if not state["max"] and width > 400:
+            state.update(width=int(width), height=int(height))
+
+    def moved(x, y):
+        if not state["max"] and x > -10000:
+            state.update(x=int(x), y=int(y))
+
+    win.events.resized += resized
+    win.events.moved += moved
+    win.events.maximized += lambda: state.update(max=True)
+    win.events.restored += lambda: state.update(max=False)
+    win.events.closing += lambda: core.setting("window", dict(state))
 
 
 def serve(core, port=PORT):
@@ -608,6 +675,7 @@ def main():
                 pass
         return
     threading.Thread(target=core.loop, daemon=True).start()
+    threading.Thread(target=core.fast_loop, daemon=True).start()
     if not core.demo and K.enabled and (login_url := K.start()):
         import webbrowser
         webbrowser.open(login_url)
@@ -617,11 +685,18 @@ def main():
     url = f"http://127.0.0.1:{PORT}"
     show_main, show_pet = S.windows(core.cfg, "--startup" in sys.argv)
     core.front = "main" if show_main else "pet"
-    win = webview.create_window("வேல் நண்பன்", url, width=1280, height=780, min_size=(900, 600), background_color="#0a0b0d",
-                                hidden=not show_main)
+    win = webview.create_window("வேல் நண்பன்", url, min_size=(900, 600), background_color="#0a0b0d",
+                                hidden=not show_main, **{"width": 1280, "height": 780, **saved_window(core.cfg.get("window"))})
+    remember_window(core, win)
     # இந்த window எப்போதும் மறைந்தே இருக்கும்: pet mode-ல் குரல் play பண்ண மட்டும். தெரியும் pet = petwin.py
     voice = webview.create_window("Voice", url + "/pet", width=220, height=270, hidden=True)
     pet = {}
+
+    def no_taskbar():
+        if sys.platform == "win32":
+            voice.native.ShowInTaskbar = False
+
+    voice.events.before_show += lambda: no_taskbar()
 
     def pet_visible(on):
         if "set" in pet:
@@ -678,6 +753,7 @@ def main():
     win.events.restored += lambda: restored()
     win.events.maximized += lambda: restored()      # maximized window திரும்ப வரும்போது
     tray.run_detached()
+    boot.done()
     webview.start()
 
 
