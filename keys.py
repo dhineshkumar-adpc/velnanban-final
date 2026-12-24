@@ -1,6 +1,6 @@
 """App-க்குள் இருந்தே key சேமித்து connect. Key-ஐ screen-க்கு ஒருபோதும் திருப்பி அனுப்பாது."""
 import base64, json
-import ai, startup
+import ai, brand, startup
 import angel as N
 import kite as K
 
@@ -52,7 +52,7 @@ def save(kind, values):
     (K.DIR / f"{kind}.json").write_text(json.dumps(data, indent=2), encoding="utf-8")
     K._cache.clear()
     if kind == "angel":
-        N.session["jwt"] = None
+        N.session["jwt"] = N.session["fail"] = None
         try:
             N.login(data)                                   # ஒரே ஒரு முயற்சி (account lock ஆகாமல்)
         except Exception as ex:
@@ -68,17 +68,20 @@ PANEL = r"""
 <style>#cfgbtn{position:fixed;left:12px;bottom:12px;width:175px;z-index:5;background:#f5b81f;color:#111;font-weight:700}
 #cfg{position:fixed;inset:0;z-index:6;background:#000b;display:flex;align-items:center;justify-content:center}#cfg[hidden],#cfg form[hidden]{display:none}
 #cfg>div{width:380px;max-width:94vw;max-height:94vh;overflow:auto;background:#111628;border:1px solid #c9a24a;border-radius:14px;padding:16px}
-#cfg input,#cfg form button{display:block;width:100%;margin-top:8px}#cfg .tabs{display:flex;gap:6px;margin:10px 0}#cfg .tabs button{flex:1}#cfg .on{border-color:#f5b81f;color:#111;font-weight:700}</style>
-<button type="button" id="cfgbtn">⚙ Settings · v9</button>
-<div id="cfg" hidden><div><div style="display:flex;justify-content:space-between;align-items:center"><b>Connect settings</b><button type="button" id="cfgx">✕</button></div>
-<div class="tabs"><button type="button" data-tab="angel">Angel One</button><button type="button" data-tab="kite">Kite</button><button type="button" data-tab="gemini">Gemini AI</button></div>
+#cfg input,#cfg form button{display:block;width:100%;margin-top:8px}#cfg .tabs{display:flex;gap:6px;margin:10px 0}#cfg .tabs button{flex:1}#cfg .on{border-color:#f5b81f;color:#111;font-weight:700}#vbar{position:fixed;left:12px;bottom:62px;width:175px;z-index:5;font-size:12px}#fc{margin-bottom:6px;color:#f5b81f;line-height:1.5}#vbar button{padding:4px 7px}#vvol{flex:1;min-width:0;width:60px}</style>
+<div id="vbar"><div id="fc"></div><div style="display:flex;gap:4px"><button type="button" id="vmute">🔊</button><input type="range" id="vvol" min="0" max="100"><button type="button" id="vlang">தமிழ்</button></div></div>
+<button type="button" id="cfgbtn">⚙ Settings · v16</button>
+<div id="cfg" hidden><div><div style="display:flex;justify-content:space-between;align-items:center"><b>Settings</b><button type="button" id="cfgx">✕</button></div>
+<div class="tabs"><button type="button" data-tab="angel">Angel One</button><button type="button" data-tab="kite">Kite</button><button type="button" data-tab="gemini">Gemini AI</button><button type="button" data-tab="copy">© Copyright</button></div>
 <div class="mut" id="cfgst"></div>
-<form data-kind="angel" hidden><input type="password" name="api_key" placeholder="API key" autocomplete="new-password"><input type="text" name="client_code" placeholder="Client ID" autocomplete="new-password"><input type="password" name="mpin" placeholder="MPIN" autocomplete="new-password"><input type="password" name="totp_secret" placeholder="TOTP secret (QR கீழே உள்ள நீள key)" autocomplete="new-password"><div class="mut">smartapi.angelone.in. Save ஆனதை மாற்ற அந்த box மட்டும் நிரப்பு.</div><button>Save &amp; Connect</button></form><form data-kind="kite" hidden><input type="password" name="api_key" placeholder="API key" autocomplete="new-password"><input type="password" name="api_secret" placeholder="API secret" autocomplete="new-password"><div class="mut">Live data-க்கு ₹500/மாதம் plan. Redirect URL: <span id="cfgurl"></span></div><button>Save &amp; Connect</button></form><form data-kind="gemini" hidden><input type="password" name="api_key" placeholder="API key" autocomplete="new-password"><div class="mut">aistudio.google.com/api-keys</div><button>Save &amp; Connect</button></form><div class="mut" id="cfgnote" style="margin-top:8px"></div></div></div>
-<script>(() => {
+<form data-kind="angel" hidden><input type="password" name="api_key" placeholder="API key" autocomplete="new-password"><input type="text" name="client_code" placeholder="Client ID" autocomplete="new-password"><input type="password" name="mpin" placeholder="MPIN" autocomplete="new-password"><input type="password" name="totp_secret" placeholder="TOTP secret (QR கீழே உள்ள நீள key)" autocomplete="new-password"><div class="mut">smartapi.angelone.in. Save ஆனதை மாற்ற அந்த box மட்டும் நிரப்பு.</div><button>Save &amp; Connect</button></form><form data-kind="kite" hidden><input type="password" name="api_key" placeholder="API key" autocomplete="new-password"><input type="password" name="api_secret" placeholder="API secret" autocomplete="new-password"><div class="mut">Live data-க்கு ₹500/மாதம் plan. Redirect URL: <span id="cfgurl"></span></div><button>Save &amp; Connect</button></form><form data-kind="gemini" hidden><input type="password" name="api_key" placeholder="API key" autocomplete="new-password"><div class="mut">aistudio.google.com/api-keys</div><button>Save &amp; Connect</button></form>__CPR__<div class="mut" id="cfgnote" style="margin-top:8px"></div></div></div>
+<script>const picked = () => typeof tab === "string" ? tab : null;   // screen-ல் தேர்ந்த symbol
+(() => {
 const el = id => document.getElementById(id), forms = [...document.querySelectorAll("#cfg form")];
 let tab = "angel", status = {};
 const show = () => {
   forms.forEach(f => f.hidden = f.dataset.kind !== tab);
+  el("cfgcpr").hidden = tab !== "copy";
   document.querySelectorAll("#cfg [data-tab]").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
   el("cfgst").textContent = status[tab] || "";
 };
@@ -95,5 +98,19 @@ forms.forEach(f => f.onsubmit = async e => {
   try { el("cfgnote").textContent = await call({kind: f.dataset.kind, values: Object.fromEntries(new FormData(f))}); f.reset(); }
   catch { el("cfgnote").textContent = "ஆகலை. App lock-ல் இருக்கா பாரு."; }
 });
+let sent = null, cur = {};
+const pref = d => post("/api/prefs", d).catch(() => {});
+el("vmute").onclick = () => pref({mute: !cur.mute});
+el("vvol").onchange = () => pref({volume: +el("vvol").value, mute: false});
+el("vlang").onclick = () => pref({lang: cur.lang === "en" ? "ta" : "en"});
+setInterval(async () => {
+  if (picked() && picked() !== sent) { sent = picked(); await pref({selected: sent}); }
+  try { cur = await (await fetch("/api/state")).json(); } catch { return; }
+  el("vmute").textContent = cur.mute ? "🔇" : "🔊";
+  el("vlang").textContent = cur.lang === "en" ? "English" : "தமிழ்";
+  if (document.activeElement !== el("vvol")) el("vvol").value = cur.volume;
+  el("fc").textContent = (cur.indexes.find(i => i.name === sent) || {}).forecast || "";
+}, 1000);
 })();</script>
 """
+PANEL = PANEL.replace("__CPR__", brand.HTML).replace("<style>", "<style>" + brand.STYLE, 1)

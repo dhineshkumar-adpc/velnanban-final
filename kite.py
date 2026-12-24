@@ -52,6 +52,7 @@ def login(request_token):
 
 
 QUOTES = {"^NSEI": "NSE:NIFTY 50", "^BSESN": "BSE:SENSEX"}
+_good = {}                                       # கடைசியாக வெற்றி பெற்ற Angel history
 HISTORY_SEC, YAHOO_SEC = 60, 10      # அடிக்கடி கேட்டால் server block செய்யும்
 _cache = {}
 
@@ -111,12 +112,18 @@ def fetch(ticker):
     note, k = "", N.keys(DIR) if ticker in N.TOKENS else None
     if k:
         try:
-            df = _cached(("angel", ticker), HISTORY_SEC, lambda: N.history(k, ticker))
+            try:
+                df = _cached(("angel", ticker), HISTORY_SEC, lambda: N.history(k, ticker))
+                _good[ticker] = (time.monotonic(), df)
+            except Exception:
+                if ticker not in _good or time.monotonic() - _good[ticker][0] > 180:
+                    raise
+                df = _good[ticker][1]
             now = dt.datetime.now(E.IST)
             if now.weekday() < 5 and dt.time(9, 15) <= now.time() < dt.time(15, 30):
                 price = _cached(("angel-ltp", ticker), 1, lambda: N.ltp(k, ticker))
                 df = add_tick(df, price, now)
-                _cache[("angel", ticker)] = (_cache[("angel", ticker)][0], df)
+                _good[ticker] = (_good[ticker][0], df)
             return df, "Angel One (live)"
         except Exception as ex:
             note = f" · Angel fail: {str(ex)[:60]}"

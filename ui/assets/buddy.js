@@ -12,28 +12,31 @@ function eye(x, mood) {
   return `<text x="${x}" y="61" font-size="${s==="●"?13:17}" text-anchor="middle" fill="${s==="♥"?"#e0245e":"#3a1d00"}">${s}</text>`;
 }
 function face(mood) {
-  return `<svg viewBox="0 0 100 150" width="100%" height="100%" aria-label="வேல் நண்பன் ${mood}">
+  return `<svg viewBox="0 0 100 150" width="100%" height="100%" aria-label="வேல் நண்பன் ${mood}"><defs><radialGradient id="vg" cx="38%" cy="40%" r="70%"><stop offset="0" stop-color="#ffe27a"/><stop offset=".6" stop-color="#f5b81f"/><stop offset="1" stop-color="#b87400"/></radialGradient></defs>
   <g transform="rotate(32 70 70)"><path d="M84 66 Q104 20 86 6 Q66 24 84 66" fill="#0f9d6a"/><circle cx="85" cy="28" r="9" fill="#1c6dd0"/><circle cx="85" cy="28" r="4" fill="#0b1f4d"/></g>
   <rect x="46" y="96" width="8" height="52" rx="4" fill="#d99a12"/><rect x="36" y="100" width="28" height="7" rx="3" fill="#b3261e"/>
-  <path d="M50 2 C66 26 90 44 86 68 C83 92 66 100 50 100 C34 100 17 92 14 68 C10 44 34 26 50 2Z" fill="#f5b81f" stroke="#ffe08a" stroke-width="2"/>
+  <path d="M50 2 C66 26 90 44 86 68 C83 92 66 100 50 100 C34 100 17 92 14 68 C10 44 34 26 50 2Z" fill="url(#vg)" stroke="#8a5a00" stroke-width="1.5"/><ellipse cx="34" cy="50" rx="8" ry="17" fill="#fff" opacity=".28" transform="rotate(28 34 50)"/>
   <g stroke="#fff" stroke-width="1.6"><path d="M40 29H60M38 34H62M40 39H60"/></g><circle cx="50" cy="34" r="3" fill="#b3261e"/>
   ${eye(37,mood)}${eye(63,mood)}<path class="mouth" d="${FACES[mood][1]}" fill="none" stroke="#3a1d00" stroke-width="3" stroke-linecap="round"/>
   <circle cx="27" cy="69" r="5" fill="#ff8a65" opacity=".6"/><circle cx="73" cy="69" r="5" fill="#ff8a65" opacity=".6"/></svg>`;
 }
 let hasPhoto = false, lastMsg = -1, player = null;
 const photo = new Image(); photo.onload = () => { hasPhoto = true; lastMsg = -1; }; photo.src = "/assets/murugan.png";
-function talking(on) { $("buddy").classList.toggle("talk", on); }
+let prefs = {volume: 90, mute: false};
+const loud = () => prefs.mute ? 0 : prefs.volume / 100;
+function talking(on) { $("buddy").classList.toggle("talk", on); post("/api/prefs", {talking: on}).catch(() => {}); }
 function fallbackVoice(text) {
   if (!window.speechSynthesis) return;
   speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text); u.lang = "ta-IN";
+  const u = new SpeechSynthesisUtterance(text); u.lang = /[\u0b80-\u0bff]/.test(text) ? "ta-IN" : "en-IN"; u.volume = loud();
   u.onstart = () => talking(true); u.onend = () => talking(false);
   speechSynthesis.speak(u);
 }
 function play(msg) {
   if (player) player.pause();
   if (!msg.audio) return fallbackVoice(msg.text);
-  player = new Audio(msg.audio);
+  player = new Audio(msg.audio); player.volume = loud();
+  player.onpause = () => talking(false);
   player.onplay = () => talking(true); player.onended = () => talking(false);
   player.play().catch(() => fallbackVoice(msg.text));
 }
@@ -86,8 +89,8 @@ function buddy(state, role) {
 const post = (url, body) => fetch(url, {method:"POST", headers:{"X-Token":TOKEN}, body:JSON.stringify(body)});
 function poll(draw) {
   const run = async () => {
-    try { draw(await (await fetch("/api/state")).json()); } catch (e) { console.error(e); }
-    setTimeout(run, 1000);
+    try { const s = await (await fetch("/api/state")).json(); prefs = s; if (player) player.volume = loud(); draw(s); } catch (e) { console.error(e); }
+    setTimeout(run, 500);
   };
   run();
 }

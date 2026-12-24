@@ -453,18 +453,11 @@ def analyse_patterns(name, raw, now, b):
     last_t = closed.index[-1]
     for pat, s in (candle_patterns(closed) if last_t.date() == now.date() else []):
         lines.append((kind[s], f"Candle: <b>{pat}</b> · {word[s]} {fit(s)}"))
-        says.append(((name, pat, last_t), f"{who}. {pat} candle வந்துள்ளது. {word[s]}. {fit(s)}."))
 
-    bar, left = forming_candle(raw, now)
-    if bar is not None and left <= TF * 30:
-        for pat, s in candle_patterns(pd.concat([closed, bar])):
-            lines.append((kind[s], f"உருவாகிறது ({left} விநாடி): <b>{pat}</b> · இன்னும் உறுதி இல்லை"))
-            says.append(((name, pat, bar.index[0], "forming"),
-                         f"கவனம். {who}. {pat} candle உருவாகலாம். இன்னும் உறுதி இல்லை."))
-
-    ltp = raw.Close.iloc[-1]
+    live = raw[raw.index >= last_t + pd.Timedelta(minutes=TF)]     # கடைசி முடிந்த candle-க்குப் பிறகு
     for pat, s, entry, sl, target in chart_patterns(closed[closed.index.date == now.date()]):
-        broke = (ltp - entry) * s > 0
+        # high/low பார்ப்பதால் ஒரு முறை உடைந்தால் திரும்ப மாறாது
+        broke = len(live) > 0 and ((live.High.max() if s == 1 else live.Low.min()) - entry) * s > 0
         where = "மேலே" if s == 1 else "கீழே"
         status = "உடைந்தது, துரத்த வேண்டாம்" if broke else f"{entry:,.1f} {where} போனால்"
         lines.append((kind[s], f"Chart: <b>{pat}</b> · {status}<br>SL {sl:,.1f} · இலக்கு {target:,.1f}"))
@@ -521,8 +514,13 @@ def state(name, raw, now):
             s.update(title=f"{side} டிரேட் ஓடுகிறது",
                      text="Entry ஏற்கனவே ஆகிவிட்டது. புதிதாக நுழைய வேண்டாம்.")
             s["say"] = f"{who}. {side} டிரேட் ஓடுகிறது. ஸ்டாப் லாஸ் {p['sl']:.0f}."
-        elif (ltp - p["entry"]) * p["side"] > 0:
-            if abs(ltp - p["entry"]) <= 0.25 * abs(p["entry"] - p["sl"]):
+        elif len(since) and ((since.High.max() if p["side"] == 1 else since.Low.min()) - p["entry"]) * p["side"] > 0:
+            far = ((since.High.max() if p["side"] == 1 else since.Low.min()) - p["entry"]) * p["side"]
+            low = since.Low.min() if p["side"] == 1 else since.High.max()
+            if (low - p["sl"]) * p["side"] <= 0:
+                s.update(title="இந்த வாய்ப்பு வேண்டாம்", text="ஸ்டாப் லாஸ் விலை உடைந்துவிட்டது. எடுக்காதே.")
+                s["say"] = f"{who}. இந்த வாய்ப்பு வேண்டாம். ஸ்டாப் லாஸ் விலை உடைந்துவிட்டது."
+            elif far <= 0.25 * abs(p["entry"] - p["sl"]):
                 s.update(title="இப்போ டிரேட் எடுக்கலாம்", text=f"{side}: {p['entry']:,.1f} உடைந்தது. SL கண்டிப்பா போடு.")
                 s["say"] = f"{who}. இப்போ {side} எடுக்கலாம். ஸ்டாப் லாஸ் {p['sl']:.0f}. இலக்கு {p['target']:.0f}."
             else:
@@ -538,16 +536,6 @@ def state(name, raw, now):
         s["text"] = f"{FIRST_ENTRY:%H:%M} வரை சந்தையை கவனியுங்கள்."
     elif now.time() > LAST_ENTRY:
         s["text"] = "புதிய டிரேட் வேண்டாம்."
-    if not p and FIRST_ENTRY <= now.time() <= LAST_ENTRY:    # candle முடியும் முன் முன்னெச்சரிக்கை
-        bar, left = forming_candle(raw, now)
-        if bar is not None and 0 < left <= 240:
-            f = indicators(pd.concat([to_5min(raw, now)[list(bar.columns)].tail(220), bar]))
-            d, why, _ = setup_info(f, len(f) - 1)
-            if d:
-                side, word = ("கால்", "மேலே") if d == 1 else ("புட்", "கீழே")
-                s.update(kind="call" if d == 1 else "put", title=f"ரெடியா இரு: {side}",
-                         text=f"{why} உருவாகிறது. இன்னும் உறுதி இல்லை, இப்போ எடுக்காதே.")
-                s["say"] = f"ரெடியா இரு. {who}. {side} வாய்ப்பு உருவாகுது. இன்னும் உறுதி இல்லை. candle முடியட்டும்."
     if p:
         s["text"] += f" · {p['why']} · வலிமை {p['score']}/6"
     if losses >= MAX_LOSSES:

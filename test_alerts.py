@@ -76,3 +76,34 @@ def gone(req, timeout):
 urllib.request.urlopen = gone
 assert ai.chat("hi", "x", [card], ("calm", "old"), dict(mode="start"))[1] == "சொல்லு மச்சான்" and len(tried) == 2 and ai.state == "OK"
 print("FALLBACK OK")
+
+# தமிழ்: எல்லா alert-லும் ஆங்கில எழுத்து இருக்கக்கூடாது
+import re, brain as B
+for t in ("NIFTY 50: Bullish Engulfing candle. SL 100", "Chart: Inverted Head & Shoulders pattern", "Scalp (HA+MA+RSI+SAR) + Breakout + Price Action"):
+    assert not re.search("[A-Za-z]{3}", B.tamil(t)), B.tamil(t)
+# ஒரு முறை "தாண்டிவிட்டது" ஆனால் விலை திரும்பினாலும் மாறாது
+keep = idx
+for ltp in (101, 110):
+    assert run(ltp, setup=trade)["title"] == run(ltp, setup=trade)["title"]
+print("TAMIL OK")
+
+# தப்பான MPIN: server-க்கு ஒரே ஒரு login முயற்சி
+import angel as N
+sent = []
+def reject(k, path, body):
+    sent.append(path)
+    raise RuntimeError("Invalid MPIN")
+N.post = reject
+N.session.update(jwt=None, fail=None)
+bad = dict(api_key="a", client_code="b", mpin="c", totp_secret="JBSWY3DPEHPK3PXP")
+for _ in range(3):
+    try:
+        N.login(bad)
+    except RuntimeError:
+        pass
+assert len(sent) == 1
+# அவசர alert இருக்கும்போது வெட்டிப் பேச்சு சேராது, repeat வராது
+c.queue = [("calm", "சும்மா", False), ("alert", "எடு", True), ("alert", "எடு", True)]
+c.front = "main"; c.flush()
+assert c.msg["text"].count("எடு") == 1 and "சும்மா" not in c.msg["text"], c.msg["text"]
+print("NEAT OK")

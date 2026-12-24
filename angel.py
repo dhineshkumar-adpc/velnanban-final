@@ -1,5 +1,5 @@
 """Angel One SmartAPI: free live data (read மட்டும்). Order function எதுவும் இல்லை."""
-import base64, datetime as dt, hashlib, hmac, json, struct, time, urllib.request
+import base64, datetime as dt, hashlib, hmac, json, struct, threading, time, urllib.error, urllib.request
 import pandas as pd
 import engine as E
 
@@ -7,6 +7,26 @@ BASE = "https://apiconnect.angelone.in/rest/"
 TOKENS = {"^NSEI": ("NSE", "99926000"), "^BSESN": ("BSE", "99919000")}
 FIELDS = ("api_key", "client_code", "mpin", "totp_secret")
 session = {"day": None, "jwt": None}
+GAP = 0.7                  # இரண்டு request நடுவே இடைவெளி (Angel "access rate" 403 வராமல்)
+_pace, _last = threading.Lock(), [0.0]
+_quote = [0.0, {}]         # நேரம், {token: விலை}
+
+
+def send(req):
+    """வரிசையாக, இடைவெளி விட்டு அனுப்பு; 403 வந்தால் ஒரு முறை நிதானமாக மறுபடி."""
+    for attempt in (1, 2):
+        with _pace:
+            time.sleep(max(0, _last[0] + GAP - time.monotonic()))
+            _last[0] = time.monotonic()
+        try:
+            with urllib.request.urlopen(req, timeout=8) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as ex:
+            if ex.code not in (403, 429):
+                raise
+            if attempt == 2:
+                raise OSError("Angel request limit (403)") from None
+            time.sleep(2.5)
 
 
 def keys(folder):
@@ -35,8 +55,7 @@ def post(k, path, body):
             "X-MACAddress": "00:00:00:00:00:00", "X-PrivateKey": k["api_key"]}
     if session["jwt"]:
         head["Authorization"] = "Bearer " + session["jwt"].removeprefix("Bearer ")
-    with urllib.request.urlopen(urllib.request.Request(BASE + path, json.dumps(body).encode(), head), timeout=8) as r:
-        out = json.load(r)
+    out = send(urllib.request.Request(BASE + path, json.dumps(body).encode(), head))
     if not out.get("status"):
         session["jwt"] = None          # அடுத்த முறை மறுபடி login
         raise RuntimeError(out.get("message") or "Angel error")
@@ -48,8 +67,15 @@ def login(k):
     if session["jwt"] and session["day"] == today:
         return
     session["jwt"] = None
-    data = post(k, "auth/angelbroking/user/v1/loginByPassword",
-                {"clientcode": k["client_code"], "password": k["mpin"], "totp": totp(k["totp_secret"])})
+    failed = session.get("fail")
+    if failed and failed[0] == k and (dt.datetime.now() - failed[1]).total_seconds() < 1800:
+        raise RuntimeError(failed[2] + " (Settings-ல் சரி செய்)")
+    try:
+        data = post(k, "auth/angelbroking/user/v1/loginByPassword",
+                    {"clientcode": k["client_code"], "password": k["mpin"], "totp": totp(k["totp_secret"])})
+    except RuntimeError as ex:       # server நிராகரித்தது: 30 நிமிடம் மறுபடி அனுப்பாதே
+        session["fail"] = (dict(k), dt.datetime.now(), str(ex))
+        raise
     session.update(day=today, jwt=data["jwtToken"])
 
 
@@ -66,7 +92,11 @@ def history(k, ticker):
 
 
 def ltp(k, ticker):
-    login(k)
+    """NIFTY, SENSEX இரண்டும் ஒரே request-ல்; 1.2 விநாடி நினைவில்."""
     exch, token = TOKENS[ticker]
-    data = post(k, "secure/angelbroking/market/v1/quote/", {"mode": "LTP", "exchangeTokens": {exch: [token]}})
-    return float(data["fetched"][0]["ltp"])
+    if time.monotonic() - _quote[0] > 1.2 or token not in _quote[1]:
+        login(k)
+        tokens = {e: [t] for e, t in TOKENS.values()}
+        data = post(k, "secure/angelbroking/market/v1/quote/", {"mode": "LTP", "exchangeTokens": tokens})
+        _quote[:] = [time.monotonic(), {str(q["symbolToken"]): float(q["ltp"]) for q in data["fetched"]}]
+    return _quote[1][token]

@@ -27,16 +27,17 @@ def line(s, name):
     if "வரப்போகிறது" in t:
         side = "கால்" if s["kind"] == "call" else "புட்"
         where = "மேலே" if s["kind"] == "call" else "கீழே"
-        return ("alert", f"டேய் {name}, வாடா வாடா! {who}-ல {side} ட்ரேட் வரப்போகுது. {lv[0]:.0f} {where} போனா மட்டும் எடு. "
-                         f"ஸ்டாப் லாஸ் {lv[1]:.0f}, டார்கெட் {lv[2]:.0f}.", True)
+        return ("alert", f"{who} {side} தயார். {lv[0]:.0f} {where} போனால் எடு. ஸ்டாப் லாஸ் {lv[1]:.0f}, இலக்கு {lv[2]:.0f}.", True)
     if t == "இலக்கு எட்டியது":
-        return ("happy", f"சூப்பர்டா {name}! {who} டார்கெட் அடிச்சிடுச்சு. லாபத்த எடுத்துக்கோ, பேராசை வேண்டாம்.", True)
+        return ("happy", f"{who} இலக்கு எட்டியது. லாபத்தை எடுத்துக்கோ.", True)
     if t == "ஸ்டாப் லாஸ் அடித்தது":
-        return ("sad", f"பரவால்லடா {name}. {who} ஸ்டாப் லாஸ் அடிச்சிடுச்சு. வெளிய வா. நான் கூடவே இருக்கேன்.", True)
+        return ("sad", f"{who} ஸ்டாப் லாஸ் அடித்தது. வெளியே வா.", True)
+    if "வாய்ப்பு வேண்டாம்" in t:
+        return ("alert", f"{who} வாய்ப்பு வேண்டாம். எடுக்காதே.", True)
     if "இன்று போதும்" in t:
         return ("angry", f"டேய் {name}, போதும்டா! இன்னைக்கு லிமிட் முடிஞ்சிடுச்சு. இனிமே ட்ரேட் எடுக்காத.", True)
     if "தாண்டிவிட்டது" in t:
-        return ("calm", f"{who} விலை ஓடிடுச்சுடா. துரத்தாத, அடுத்தது வரும்.", False)
+        return ("calm", f"{who} விலை ஓடிவிட்டது. துரத்தாதே.", False)
     if "ஓடுகிறது" in t:
         return ("calm", f"{who} ட்ரேட் ஓடுது. ஸ்டாப் லாஸ் {lv[1]:.0f} மறக்காத.", False)
     if "பழையது" in t:
@@ -120,7 +121,7 @@ IDLE_TALK = [
 
 
 def casual(mood, text):
-    return random.choice(OPENERS.get(mood, [""])) + text
+    return " ".join(re.sub(r"[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F]", "", text).split())          # முன்னாடி வெட்டி வார்த்தை சேர்க்காதே
 
 
 WORDS = dict(sl=("stop loss", "stoploss", "sl ", "ஸ்டாப்"), entry=("entry", "என்ட்ரி", "நுழை"),
@@ -171,6 +172,39 @@ def data_reply(t, indexes):
                 part.append(f"அலசல்: {adv['bias']}.")
         out.append(" ".join(part))
     return " ".join(out)
+
+
+TAMIL = {
+    "Three White Soldiers": "மூன்று வெள்ளை வீரர்கள்", "Three Black Crows": "மூன்று கருப்பு காகங்கள்", "Three": "மூன்று",
+    "Dark Cloud Cover": "கருமேக அமைப்பு", "Piercing Line": "ஊடுருவும் கோடு", "Hanging Man": "தூக்கு மனிதன்", "Spinning Top": "பம்பரம்",
+    "Marubozu": "முழு உடல்", "Harami": "ஹராமி", "Tweezer": "இடுக்கி", "Bull": "ஏற்ற", "Bear": "இறக்க", "Bottom": "அடி", "Top": "உச்சி",
+    "Rising": "ஏறும்", "Falling": "இறங்கும்", "Wedge": "ஆப்பு அமைப்பு", "Triple": "மூன்று", "Inside": "உள்", "Outside": "வெளி",
+    "Up": "மேல்", "Down": "கீழ்",
+    "Inverted Head & Shoulders": "தலைகீழ் தலை தோள் அமைப்பு", "Head & Shoulders": "தலை தோள் அமைப்பு",
+    "Morning Doji Star": "காலை டோஜி நட்சத்திரம்", "Evening Doji Star": "மாலை டோஜி நட்சத்திரம்", "Morning Star": "காலை நட்சத்திரம்",
+    "Evening Star": "மாலை நட்சத்திரம்", "Shooting Star": "ஷூட்டிங் ஸ்டார்", "Bullish": "ஏற்ற", "Bearish": "இறக்க", "Engulfing": "விழுங்கும் அமைப்பு",
+    "Dragonfly": "தும்பி", "Gravestone": "கல்லறை", "Inverted": "தலைகீழ்", "Hammer": "சுத்தியல்", "Doji": "டோஜி", "Double Bottom": "இரட்டை அடி",
+    "Double Top": "இரட்டை உச்சி", "Ascending": "ஏறும்", "Descending": "இறங்கும்", "Symmetrical": "சமச்சீர்", "Triangle": "முக்கோணம்", "Flag": "கொடி",
+    "Price Action": "விலை நகர்வு", "Heikin-Ashi": "ஹெய்கின் ஆஷி", "Supertrend": "சூப்பர் டிரெண்ட்", "Breakout": "உடைப்பு", "Scalp": "ஸ்கால்ப்",
+    "pre-open": "சந்தை முன் விலை", "pullback": "திரும்பல்", "Pivot": "பிவட்", "candle": "கேண்டில்", "pattern": "அமைப்பு", "setup": "வாய்ப்பு",
+    "signal": "சிக்னல்", "trade": "டிரேட்", "Entry": "நுழைவு", "CALL": "கால்", "PUT": "புட்", "stop loss": "ஸ்டாப் லாஸ்", "SL": "ஸ்டாப் லாஸ்",
+    "target": "இலக்கு", "Support": "ஆதரவு", "Resistance": "தடை", "Trend": "போக்கு", "Momentum": "வேகம்", "Plan": "திட்டம்", "market": "சந்தை",
+    "data": "தரவு", "chart": "வரைபடம்", "Gap": "இடைவெளி", "High": "உச்சம்", "Low": "தாழ்வு", "open": "திறப்பு", "close": "முடிவு",
+    "RSI": "ஆர் எஸ் ஐ", "EMA": "இ எம் ஏ", "MA": "எம் ஏ", "SAR": "எஸ் ஏ ஆர்", "EXIT": "வெளியேறு", "app": "ஆப்", "Kite": "கைட்",
+    "Angel": "ஏஞ்சல்", "AI": "ஏ ஐ", "key": "சாவி", "error": "பிழை", "net": "இணையம்", "limit": "வரம்பு", "NIFTY": "நிஃப்டி", "SENSEX": "சென்செக்ஸ்"}
+_EN = re.compile(r"(?<![A-Za-z])(" + "|".join(map(re.escape, sorted(TAMIL, key=len, reverse=True))) + r")(?![A-Za-z])", re.I)
+_LOW = {k.lower(): v for k, v in TAMIL.items()}
+
+
+def tamil(x):
+    """பேச்சிலும் screen-லும் வரும் ஆங்கில சொற்களை தமிழாக்கும். Stock பெயர், உன் பெயர் அப்படியே."""
+    if isinstance(x, str):
+        return _EN.sub(lambda m: _LOW[m[1].lower()], x)
+    if isinstance(x, dict):
+        return {k: v if k in ("name", "kind") else tamil(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [tamil(v) for v in x]
+    return x
 
 
 def chat(text, name, indexes):

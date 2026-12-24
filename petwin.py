@@ -10,7 +10,7 @@ def create(core, on_open, on_touch):
     from System import Action
     from System.Drawing import (Bitmap, Color, Font, FontStyle, Graphics, GraphicsUnit, Pen, Point, PointF,
                                 RectangleF, Size, SolidBrush, StringFormat, StringAlignment, StringTrimming)
-    from System.Drawing.Drawing2D import GraphicsPath, SmoothingMode
+    from System.Drawing.Drawing2D import GraphicsPath, LinearGradientBrush, SmoothingMode
     from System.Windows.Forms import (CloseReason, Cursor, Form, FormBorderStyle, FormStartPosition,
                                       MouseButtons, PictureBox, Screen, Timer)
     rgb = lambda h: Color.FromArgb(int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
@@ -53,7 +53,7 @@ def create(core, on_open, on_touch):
             fmt.Trimming = StringTrimming.EllipsisWord
             g.DrawString(st["text"], font, SolidBrush(rgb("f3f4f6")), RectangleF(10.0, 9.0, 190.0, 96.0), fmt)
         g.SmoothingMode = SmoothingMode.AntiAlias
-        g.TranslateTransform(70.0, float(122 + 3 * math.sin(now * 2)))      # வேல்: 70 x 105
+        g.TranslateTransform(70.0, float(122 + (5 * math.sin(now * 9) if core.talk else 2 * math.sin(now * 2))))      # வேல்: 70 x 105
         g.ScaleTransform(0.7, 0.7)
         oval(g, "0f9d6a", 88, 45, 11, 26)                   # மயிலிறகு
         oval(g, "1c6dd0", 90, 36, 7, 7)
@@ -63,7 +63,8 @@ def create(core, on_open, on_touch):
         for c in ((50, 2, 66, 26, 90, 44, 86, 68), (86, 68, 83, 92, 66, 100, 50, 100),
                   (50, 100, 34, 100, 17, 92, 14, 68), (14, 68, 10, 44, 34, 26, 50, 2)):
             path.AddBezier(*[float(v) for v in c])
-        g.FillPath(SolidBrush(rgb("f5b81f")), path)
+        g.FillPath(LinearGradientBrush(RectangleF(10.0, 0.0, 80.0, 104.0), rgb("ffe27a"), rgb("b87400"), 60.0), path)
+        g.FillEllipse(SolidBrush(Color.FromArgb(80, 255, 255, 255)), 26.0, 34.0, 13.0, 30.0)
         g.DrawPath(Pen(rgb("8a5a00"), 2.0), path)
         for y, half in ((29, 10), (34, 12), (39, 10)):
             g.DrawLine(Pen(Color.White, 1.8), float(50 - half), float(y), float(50 + half), float(y))
@@ -73,7 +74,7 @@ def create(core, on_open, on_touch):
         for x in (27, 73):
             oval(g, "ff8a65", x, 69, 5, 4)
         mouth = Pen(rgb("3a1d00"), 3.0)
-        if age < min(n * 0.07, 9) and int(now * 6) % 2:
+        if core.talk and int(now * 7) % 2:
             oval(g, "3a1d00", 50, 76, 7, 6)
         elif st["mood"] in ("angry", "sad"):
             g.DrawArc(mouth, 39.0, 72.0, 22.0, 14.0, 200.0, 140.0)

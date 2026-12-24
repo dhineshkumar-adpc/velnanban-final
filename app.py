@@ -10,6 +10,8 @@ import startup as S
 import lock as L
 import ai
 import keys
+import preopen
+import forecast
 import petwin
 
 ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).parent))
@@ -42,6 +44,8 @@ class Core:
         self.name, self.mode, self.front = self.cfg["name"], "run", "main"
         K.enabled = self.cfg["source"] == "kite"
         self.locked = bool(self.cfg["lock"])
+        self.tts = {}
+        self.selected, self.talk = self.cfg.get("selected"), False
         for label in self.cfg["stocks"]:
             self.track(label)
         self.lock, self.speaking = threading.Lock(), threading.Lock()
@@ -64,14 +68,27 @@ class Core:
         rate, pitch = TONE.get(self.mood, ("+0%", "+0Hz"))
         path = AUDIO / (hashlib.sha1((rate + pitch + text).encode()).hexdigest() + ".mp3")
         if not path.exists():
-            try:
-                import edge_tts
-                part = path.with_suffix(".part")
-                asyncio.run(asyncio.wait_for(edge_tts.Communicate(text, VOICE, rate=rate, pitch=pitch).save(str(part)), 12))
-                part.replace(path)
-            except Exception:
-                return None          # UI தன் சொந்த குரலை பயன்படுத்தும்
+            self.tts[path.name] = (text, rate, pitch)      # browser கேட்கும்போது உருவாகும்
         return "/audio/" + path.name
+
+    def stream_voice(self, name, start, write):
+        """audio துண்டு வந்தவுடன் அனுப்பு; முழுதும் வந்தால் file-ஆக சேமி. ஆரம்பிக்க முடிந்தால் True."""
+        import edge_tts
+        text, rate, pitch = self.tts[name]
+        data = bytearray()
+        try:
+            for chunk in edge_tts.Communicate(text, VOICE if any("\u0b80" <= ch <= "\u0bff" for ch in text) else "en-IN-PrabhatNeural", rate=rate, pitch=pitch,
+                                              connect_timeout=5, receive_timeout=10).stream_sync():
+                if chunk["type"] == "audio":
+                    if not data:
+                        start()
+                    data.extend(chunk["data"])
+                    write(chunk["data"])
+            if data:
+                (AUDIO / name).write_bytes(data)
+        except Exception:
+            pass                                            # UI தன் சொந்த குரலை பயன்படுத்தும்
+        return bool(data)
 
     def say(self, mood, text, urgent=False):
         self.queue.append((mood, text, urgent))
@@ -84,11 +101,16 @@ class Core:
         """ஒரு சுற்றில் வந்த எல்லா பேச்சையும் ஒரே செய்தியாக சொல்."""
         if not self.queue:
             return
+        if any(q[2] for q in self.queue):
+            self.queue = [q for q in self.queue if q[2]]
+        self.queue = list({q[1]: q for q in self.queue}.values())
         ordered = sorted(self.queue, key=lambda q: not q[2])     # அவசரம் முதலில்; எதுவும் தொலையாது
         items, self.queue = ordered[:3], ordered[3:]
         urgent = any(u for *_, u in items)
         mood = next((m for m, _, u in items if u), items[0][0])
         text = B.casual(mood, " ".join(t for _, t, _ in items))
+        english = self.cfg.get("lang") == "en"
+        text = ai.translate(text) if english else B.tamil(text)
         self.quiet_since = time.time()
         if urgent and B.idle_seconds() > 180:
             mood, text = "angry", f"டேய் {self.name}! எங்கடா போன? சீக்கிரம் வா! " + text
@@ -109,7 +131,7 @@ class Core:
 
     def ask(self, text):
         self.asking = True
-        self.queue.insert(0, ("love", text, True))
+        self.queue.insert(0, ("love", B.tamil(text), True))
 
     def step(self):
         now, out, errors = self.now(), [], []
@@ -124,8 +146,10 @@ class Core:
             self.pending.clear()
         market = now.weekday() < 5 and "09:00" <= f"{now:%H:%M}" <= "15:31"
         if speak and now.weekday() < 5 and "09:12" <= f"{now:%H:%M}" < "09:15":
-            self.auto_premarket(now)
+            if self.demo or not preopen.available():      # broker இருந்தால் விலை கேட்க வேண்டாம்
+                self.auto_premarket(now)
         for label, ticker in self.symbols().items():
+            speak = self.mode == "run" and self.selected in (None, label)     # தேர்ந்த symbol மட்டும் பேசு
             try:
                 raw = self.demo.fetch(label, now) if self.demo else self.live(ticker)
                 s = E.state(label, raw, now)
@@ -151,6 +175,11 @@ class Core:
                                         num(r.ma50), num(r.st), num(r.sar)] for t, r in b.iloc[-60:].iterrows()]
                 if len(raw):
                     item["note"] += (" · " if item["note"] else "") + f"கடைசி data {raw.index[-1]:%d/%m %H:%M}"
+                if not self.demo:
+                    preopen.apply(label, ticker, raw, now, item)
+                item["forecast"], call = forecast.update(label, raw, now)
+                if speak and call:
+                    self.say("alert", call)
                 out.append(item)
                 if speak and market:
                     if o := B.opening_line(now, label, raw, self.done):
@@ -183,6 +212,9 @@ class Core:
             except Exception as ex:
                 errors.append(f"{label}: {ex}")
         out = [i for i in out if i["name"] in self.symbols()]
+        speak = self.mode == "run"
+        if speak and not self.demo and (c := preopen.alert(now, self.done, self.selected)):
+            self.say(*c)
         with self.lock:
             self.indexes, self.updated, self.error = out, f"{now:%H:%M:%S} · {'demo' if self.demo else getattr(self, 'source', 'data வரவில்லை')}", "; ".join(errors)[:200]
         if speak and market and not self.queue and time.time() - self.quiet_since > 1200:
@@ -208,7 +240,15 @@ class Core:
                 self.ask("விலை எடுக்க முடியலடா. இன்னொரு தடவை சொல்லு.")
             self.flush()
             return
-        mood, reply = ai.chat(text, self.name, self.indexes, B.chat(text, self.name, self.indexes), dict(
+        local = B.data_reply(text.lower(), self.indexes) if len(text.split()) <= 8 else None
+        if local:                       # விலை / SL / target: AI-க்கு காத்திருக்காமல் உடனே, app data-வில் இருந்து
+            self.say("alert", local)
+            self.flush()
+            return
+        named = [i for i in self.indexes if i["name"].split()[0].lower() in text.lower()]
+        focus = named or [i for i in self.indexes if i["name"] == self.selected] or self.indexes
+        mood, reply = ai.chat(text, self.name, focus, B.chat(text, self.name, focus), dict(
+            lang=self.cfg.get("lang", "ta"), selected=self.selected,
             time=f"{self.now():%d/%m %A %H:%M}", mode=self.mode, data_source="kite" if K.enabled else "yahoo (delay)",
             updated=self.updated, error=self.error, stocks=list(self.cfg["stocks"]), demo=bool(self.demo),
             autorun_app=self.cfg["autorun_app"], autorun_pet=self.cfg["autorun_pet"], last_message=self.msg["text"]))
@@ -243,7 +283,7 @@ class Core:
                         speaking, quiet = True, 0
                     elif speaking:
                         quiet += 1
-                        if quiet >= 12:
+                        if quiet >= 8:
                             break
                     else:
                         chunks = chunks[-5:]
@@ -276,6 +316,19 @@ class Core:
             webbrowser.open(url)
             return "Browser-ல் Kite login பண்ணு."
         return "" if K.client else "Kite key இல்லை. இப்போதைக்கு Yahoo (free)."
+
+    def prefs(self, d):
+        if "talking" in d:
+            self.talk = bool(d["talking"])
+        if d.get("selected") in self.symbols():
+            self.selected = d["selected"]
+            self.setting("selected", self.selected)
+        if d.get("lang") in ("ta", "en"):
+            self.setting("lang", d["lang"])
+        if isinstance(d.get("volume"), int):
+            self.setting("volume", max(0, min(100, d["volume"])))
+        if "mute" in d:
+            self.setting("mute", bool(d["mute"]))
 
     def symbols(self):
         return {**E.SYMBOLS, **self.cfg["stocks"]}
@@ -390,8 +443,9 @@ class Core:
 
     def snapshot(self):
         with self.lock:
-            s = dict(user=self.name, mode=self.mode, front=self.front, demo=bool(self.demo), msg=self.msg, ear=self.ear,
-                     indexes=self.indexes, updated=self.updated, error=self.error,
+            s = dict(volume=self.cfg.get("volume", 90), mute=self.cfg.get("mute", False), lang=self.cfg.get("lang", "ta"),
+                     selected=self.selected, user=self.name, mode=self.mode, front=self.front, demo=bool(self.demo), msg=self.msg, ear=self.ear,
+                     indexes=B.tamil(self.indexes), updated=self.updated, error=self.error,
                      source="kite" if K.enabled else "yahoo", stocks=list(self.cfg["stocks"]),
                      autorun=dict(app=self.cfg["autorun_app"], pet=self.cfg["autorun_pet"]),
                      locked=self.locked, haslock=bool(self.cfg["lock"]),
@@ -458,6 +512,16 @@ def serve(core, port=PORT):
                 if path.startswith(prefix) and f.is_file():
                     kind = "audio/mpeg" if f.suffix == ".mp3" else "image/png" if f.suffix == ".png" else "application/javascript"
                     return self.send(200, f.read_bytes(), kind)
+            name = path.removeprefix("/audio/")
+            if path.startswith("/audio/") and name in core.tts:
+                def start():
+                    self.send_response(200)
+                    self.send_header("Content-Type", "audio/mpeg")
+                    self.send_header("Connection", "close")
+                    self.end_headers()
+                self.close_connection = True
+                if core.stream_voice(name, start, self.wfile.write):
+                    return
             self.send(404, b"{}")
 
         def do_POST(self):
@@ -484,6 +548,9 @@ def serve(core, port=PORT):
                     return reply(core.set_password(str(d["password"])[:65], str(d.get("old", ""))[:64]))
                 if p == "/api/password/remove":
                     return reply(core.remove_password(str(d["old"])[:64]))
+                if p == "/api/prefs":
+                    core.prefs(d)
+                    return reply({})
                 if p == "/api/keys":
                     note, kind = "", d.get("kind")
                     if kind in keys.FIELDS:
