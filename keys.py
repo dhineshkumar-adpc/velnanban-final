@@ -68,15 +68,16 @@ PANEL = r"""
 <style>#cfgbtn{position:fixed;left:12px;bottom:12px;width:175px;z-index:5;background:#f5b81f;color:#111;font-weight:700}
 #cfg{position:fixed;inset:0;z-index:6;background:#000b;display:flex;align-items:center;justify-content:center}#cfg[hidden],#cfg form[hidden]{display:none}
 #cfg>div{width:380px;max-width:94vw;max-height:94vh;overflow:auto;background:#111628;border:1px solid #c9a24a;border-radius:14px;padding:16px}
-#cfg input,#cfg form button{display:block;width:100%;margin-top:8px}#cfg .tabs{display:flex;gap:6px;margin:10px 0}#cfg .tabs button{flex:1}#cfg .on{border-color:#f5b81f;color:#111;font-weight:700}#vbar{position:fixed;left:12px;bottom:62px;width:175px;z-index:5;font-size:12px}#fc{margin-bottom:6px;color:#f5b81f;line-height:1.5}#vbar button{padding:4px 7px}#vvol{flex:1;min-width:0;width:60px}#sbox{position:fixed;bottom:6px;left:50%;transform:translateX(-50%);width:440px;max-width:60vw;z-index:4;border-radius:14px;padding:8px 14px;text-align:center;font-size:12px;color:#fff;box-shadow:0 8px 24px #0009;line-height:1.5}#sbox b{display:block;font-size:26px}#sbox[hidden]{display:none}#sbox.green{background:#0f8a4b}#sbox.red{background:#b4232c}#sbox.yellow{background:#f5b81f;color:#111}#sbox.grey{background:#2a3045}</style>
+#cfg input,#cfg form button{display:block;width:100%;margin-top:8px}#cfg .tabs{display:flex;gap:6px;margin:10px 0}#cfg .tabs button{flex:1}#cfg .on{border-color:#f5b81f;color:#111;font-weight:700}#vbar{position:fixed;left:12px;bottom:62px;width:175px;z-index:5;font-size:12px}#fc{margin-bottom:6px;color:#f5b81f;line-height:1.5}#vbar button{padding:4px 7px}#vvol{flex:1;min-width:0;width:60px}#sbox{flex:none;border-radius:14px;padding:10px 12px;margin:8px 0;text-align:center;font-size:12px;color:#fff;line-height:1.5}#sbox b{display:block;font-size:20px}#sbox[hidden]{display:none}#sbox.green{background:#0f8a4b}#sbox.red{background:#b4232c}#sbox.yellow{background:#f5b81f;color:#111}#sbox.grey{background:#2a3045}</style>
 <div id="sbox" hidden></div>
 <div id="vbar"><div id="fc"></div><div style="display:flex;gap:4px"><button type="button" id="vmute">🔊</button><input type="range" id="vvol" min="0" max="100"><button type="button" id="vlang">தமிழ்</button></div></div>
-<button type="button" id="cfgbtn">⚙ Settings · v20</button>
+<button type="button" id="cfgbtn">⚙ Settings · v21</button>
 <div id="cfg" hidden><div><div style="display:flex;justify-content:space-between;align-items:center"><b>Settings</b><button type="button" id="cfgx">✕</button></div>
 <div class="tabs"><button type="button" data-tab="angel">Angel One</button><button type="button" data-tab="kite">Kite</button><button type="button" data-tab="gemini">Gemini AI</button><button type="button" data-tab="copy">© Copyright</button></div>
 <div class="mut" id="cfgst"></div>
 <form data-kind="angel" hidden><input type="password" name="api_key" placeholder="API key" autocomplete="new-password"><input type="text" name="client_code" placeholder="Client ID" autocomplete="new-password"><input type="password" name="mpin" placeholder="MPIN" autocomplete="new-password"><input type="password" name="totp_secret" placeholder="TOTP secret (QR கீழே உள்ள நீள key)" autocomplete="new-password"><div class="mut">smartapi.angelone.in. Save ஆனதை மாற்ற அந்த box மட்டும் நிரப்பு.</div><button>Save &amp; Connect</button></form><form data-kind="kite" hidden><input type="password" name="api_key" placeholder="API key" autocomplete="new-password"><input type="password" name="api_secret" placeholder="API secret" autocomplete="new-password"><div class="mut">Live data-க்கு ₹500/மாதம் plan. Redirect URL: <span id="cfgurl"></span></div><button>Save &amp; Connect</button></form><form data-kind="gemini" hidden><input type="password" name="api_key" placeholder="API key" autocomplete="new-password"><div class="mut">aistudio.google.com/api-keys</div><button>Save &amp; Connect</button></form>__CPR__<div class="mut" id="cfgnote" style="margin-top:8px"></div></div></div>
-<script>const picked = () => typeof tab === "string" ? tab : null;   // screen-ல் தேர்ந்த symbol
+<script>{ const t = document.getElementById("talk"); if (t) t.parentElement.prepend(document.getElementById("sbox")); }   // right panel-ன் மேலே
+const picked = () => typeof tab === "string" ? tab : null;   // screen-ல் தேர்ந்த symbol
 (() => {
 const el = id => document.getElementById(id), forms = [...document.querySelectorAll("#cfg form")];
 let tab = "angel", status = {};
@@ -100,6 +101,7 @@ forms.forEach(f => f.onsubmit = async e => {
   catch { el("cfgnote").textContent = "ஆகலை. App lock-ல் இருக்கா பாரு."; }
 });
 let sent = null, cur = {}, restored = false;
+el("buddy")?.after(el("sbox"));                       // chart-ஐ மறைக்காமல் mascot-க்கு கீழே
 const pref = d => post("/api/prefs", d).catch(() => {});
 el("vmute").onclick = () => pref({mute: !cur.mute});
 el("vvol").onchange = () => pref({volume: +el("vvol").value, mute: false});

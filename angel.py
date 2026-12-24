@@ -94,7 +94,7 @@ def history(k, ticker):
 def ltp(k, ticker):
     """NIFTY, SENSEX இரண்டும் ஒரே request-ல்; 1.2 விநாடி நினைவில்."""
     exch, token = TOKENS[ticker]
-    if time.monotonic() - _quote[0] > 1.2 or token not in _quote[1]:
+    if time.monotonic() - _quote[0] > 2 or token not in _quote[1]:
         login(k)
         tokens = {e: [t] for e, t in TOKENS.values()}
         data = post(k, "secure/angelbroking/market/v1/quote/", {"mode": "LTP", "exchangeTokens": tokens})
