@@ -1,9 +1,10 @@
 """Settings (config.json) + Windows auto run."""
-import json, os, subprocess, sys
+import json, os, subprocess, sys, threading
 from pathlib import Path
 
 FILE = Path(os.environ.get("APPDATA", Path.home())) / "VelNanban" / "config.json"
 DEFAULTS = {"name": "மச்சான்", "source": "yahoo", "autorun_app": False, "autorun_pet": False, "lock": None, "stocks": {}}
+_saving = threading.Lock()
 RUN_KEY, VALUE = r"Software\Microsoft\Windows\CurrentVersion\Run", "VelNanban"
 
 
@@ -21,7 +22,10 @@ def load():
 
 def save(cfg):
     FILE.parent.mkdir(parents=True, exist_ok=True)
-    FILE.write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
+    with _saving:                       # பாதி எழுதும்போது மூடினாலும் config கெடாது
+        tmp = FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, FILE)
 
 
 def command():

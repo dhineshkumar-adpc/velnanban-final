@@ -664,16 +664,18 @@ def serve(core, port=PORT):
 
 def main():
     core = Core(demo="--demo" in sys.argv)
+    single = sys.platform == "win32" and not core.demo     # boot.py mutex ஏற்கனவே ஒரே app-ஐ உறுதி செய்தது
     try:
-        serve(core)
-    except OSError:                 # ஏற்கனவே ஓடுகிறது
-        if "--startup" not in sys.argv:
-            import urllib.request
-            try:
-                urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/wake", timeout=3)
-            except Exception:
-                pass
-        return
+        server = serve(core)
+    except OSError:
+        if not single:              # ஏற்கனவே ஓடுகிறது
+            if "--startup" not in sys.argv:
+                boot.wake(PORT)
+            return
+        server = serve(core, 0)     # port-ஐ வேறு program பிடித்திருக்கிறது: வேறு port-ல் திற
+    port = server.server_port
+    if single:
+        boot.publish(port=port)
     threading.Thread(target=core.loop, daemon=True).start()
     threading.Thread(target=core.fast_loop, daemon=True).start()
     if not core.demo and K.enabled and (login_url := K.start()):
@@ -682,7 +684,7 @@ def main():
     os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = "--autoplay-policy=no-user-gesture-required"
     import webview, pystray
     from PIL import Image
-    url = f"http://127.0.0.1:{PORT}"
+    url = f"http://127.0.0.1:{port}"
     show_main, show_pet = S.windows(core.cfg, "--startup" in sys.argv)
     core.front = "main" if show_main else "pet"
     win = webview.create_window("வேல் நண்பன்", url, min_size=(900, 600), background_color="#0a0b0d",
@@ -715,31 +717,66 @@ def main():
         pet_visible(True)
 
     def restored():
+        if hidden.is_set():         # மறைந்த window-ன் maximize event pet-ஐ மறைக்கக் கூடாது
+            return
         core.front = "main"
         pet_visible(False)
 
-    quitting = threading.Event()
+    quitting, hidden = threading.Event(), threading.Event()
+    if not show_main:
+        hidden.set()
 
     def show():
+        if quitting.is_set():
+            raise RuntimeError("மூடிக்கொண்டிருக்கிறது")
+        hidden.clear()
         core.front = "main"
         pet_visible(False)
         win.show()
-        win.restore()
+        if sys.platform == "win32":     # minimize ஆகியிருந்தால் மட்டும்; maximized அளவு அப்படியே இருக்கும்
+            import ctypes
+            hwnd = ctypes.c_void_p(win.native.Handle.ToInt64())
+            if ctypes.windll.user32.IsIconic(hwnd):
+                ctypes.windll.user32.ShowWindow(hwnd, 9)
+            ctypes.windll.user32.SetForegroundWindow(hwnd)
+        else:
+            win.restore()
 
     def closing():
         if quitting.is_set():
             return True
         core.front = "pet"
         core.locked = bool(core.cfg["lock"])     # மூடினால் lock
-        threading.Timer(0.1, lambda: (win.hide(), pet_visible(True))).start()
+        hidden.set()
+        threading.Timer(0.1, lambda: hidden.is_set() and (win.hide(), pet_visible(True))).start()
         return False
 
     def quit_app(icon, _):
+        if quitting.is_set():
+            return
         quitting.set()
-        icon.stop()
-        pet_visible(False)
-        voice.destroy()
-        win.destroy()
+        watchdog = threading.Timer(5, os._exit, (0,))     # எதாவது சிக்கினாலும் process கண்டிப்பாக முடியும்
+        watchdog.daemon = True
+        watchdog.start()
+
+        def close_server():
+            server.shutdown()
+            server.server_close()
+
+        for step in (close_server, boot.release, icon.stop, lambda: pet_visible(False), voice.destroy, win.destroy):
+            try:
+                step()
+            except Exception:
+                pass                # ஒன்று தோற்றாலும் மீதியை மூடு
+
+    def allow_shutdown(_, e):       # Windows shutdown / Task Manager-ஐ தடுக்காதே
+        from System.Windows.Forms import CloseReason
+        if e.CloseReason in (CloseReason.WindowsShutDown, CloseReason.TaskManagerClosing):
+            e.Cancel = False
+
+    def hook_shutdown():
+        if sys.platform == "win32":
+            win.native.FormClosing += allow_shutdown
 
     img = Image.open(ROOT / "ui" / "assets" / "icon.ico")
     tray = pystray.Icon("vel", img, "வேல் நண்பன்", pystray.Menu(
@@ -749,13 +786,35 @@ def main():
     core.notify = lambda title, text: tray.notify(text, title) if tray.HAS_NOTIFICATION else None
     win.events.closing += closing
     win.events.before_show += lambda: make_pet()
+    win.events.before_show += lambda: hook_shutdown()
     win.events.minimized += lambda: minimized()
     win.events.restored += lambda: restored()
     win.events.maximized += lambda: restored()      # maximized window திரும்ப வரும்போது
     tray.run_detached()
     boot.done()
-    webview.start()
+    webview.start(lambda: boot.publish(ready=True) if single else None)
+    boot.release()
+    tray.stop()
+
+
+def run():
+    """எப்படி முடிந்தாலும் process மீதி இருக்கக் கூடாது; error வந்தால் தெரியப்படுத்து."""
+    code = 0
+    try:
+        main()
+    except Exception:
+        import traceback
+        code = 1
+        boot.done()
+        boot.release()
+        try:
+            boot.DIR.mkdir(parents=True, exist_ok=True)
+            boot.LOG.write_text(traceback.format_exc(), encoding="utf-8")
+        except OSError:
+            pass
+        boot.message(f"App திறக்க முடியல. விவரம்: {boot.LOG}")
+    os._exit(code)
 
 
 if __name__ == "__main__":
-    main()
+    run()

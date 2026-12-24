@@ -24,7 +24,15 @@ Name: "{userdesktop}\Vel Nanban"; Filename: "{app}\VelNanban.exe"; Tasks: deskto
 [Run]
 Filename: "{tmp}\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"; StatusMsg: "WebView2 install ஆகுது..."; Check: NeedsWebView2
 Filename: "{app}\VelNanban.exe"; Description: "இப்போது திற"; Flags: nowait postinstall skipifsilent
+[UninstallRun]
+Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM VelNanban.exe"; Flags: runhidden; RunOnceId: "StopApp"
 [Code]
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var code: Integer;
+begin
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM VelNanban.exe', '', SW_HIDE, ewWaitUntilTerminated, code);
+  Result := '';
+end;
 function NeedsWebView2: Boolean;
 var v: String;
 begin
