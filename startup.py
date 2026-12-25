@@ -1,9 +1,11 @@
 """Settings (config.json) + Windows auto run."""
+import datetime as dt
 import json, os, subprocess, sys, threading
 from pathlib import Path
 
 FILE = Path(os.environ.get("APPDATA", Path.home())) / "VelNanban" / "config.json"
-DEFAULTS = {"name": "மச்சான்", "source": "yahoo", "autorun_app": False, "autorun_pet": False, "lock": None, "stocks": {}}
+DEFAULTS = {"name": "மச்சான்", "source": "yahoo", "autorun_app": False, "autorun_pet": False, "lock": None, "stocks": {},
+            "first_install_date": None}       # license trial-ஐ track பண்ண; முதல் முறை load ஆகும்போது set ஆகும்
 _saving = threading.Lock()
 RUN_KEY, VALUE = r"Software\Microsoft\Windows\CurrentVersion\Run", "VelNanban"
 
@@ -17,7 +19,19 @@ def load():
     except Exception:
         pass                # கெட்ட file: அழிக்காதே, default பயன்படுத்து
     cfg["name"] = str(cfg["name"])[:30]
+    if not cfg.get("first_install_date"):
+        cfg["first_install_date"] = dt.date.today().isoformat()
+        save(cfg)           # முதல் முறை run ஆகும் நாளை நிரந்தரமா பதிவு செய்
     return cfg
+
+
+def trial_days_used(cfg):
+    """முதல் install நாளில் இருந்து எத்தனை நாள் ஆச்சு."""
+    try:
+        start = dt.date.fromisoformat(cfg["first_install_date"])
+    except Exception:
+        return 0
+    return max(0, (dt.date.today() - start).days)
 
 
 def save(cfg):

@@ -17,6 +17,7 @@ import preopen
 import forecast
 import fast
 import petwin
+import license_store
 
 ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).parent))
 PORT, TOKEN = 8756, secrets.token_hex(16)
@@ -65,6 +66,8 @@ class Core:
         self.pending, self.mood, self.asking, self.recent = [], "calm", False, {}
         self.quiet_since = time.time()
         self.ear = ""
+        self.licensed, self.license_note = license_store.require_subscription_or_trial(
+            S.trial_days_used(self.cfg))
 
     def now(self):
         return self.demo.now() if self.demo else dt.datetime.now(E.IST)
@@ -361,6 +364,9 @@ class Core:
                 price = preopen.quote(ticker) if label in E.SYMBOLS else None
                 box, say = self.fast[label].update(price, now, bars, signal)
                 self.box = dict(box, name=label, stats=self.fast[label].stats())
+                if not self.licensed:
+                    self.box["note"] = (self.box.get("note") or self.license_note)
+                    self.box["demo"] = True
                 if say and self.mode == "run" and not self.locked:
                     self.say("alert", f"{E.NAMES[label]}. {say}", True)
                     threading.Thread(target=self.flush, daemon=True).start()     # scalping நிற்கக் கூடாது

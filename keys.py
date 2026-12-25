@@ -73,9 +73,40 @@ PANEL = r"""
 <div id="vbar"><div id="fc"></div><div style="display:flex;gap:4px"><button type="button" id="vmute">🔊</button><input type="range" id="vvol" min="0" max="100"><button type="button" id="vlang">தமிழ்</button></div></div>
 <button type="button" id="cfgbtn">⚙ Settings · v21</button>
 <div id="cfg" hidden><div><div style="display:flex;justify-content:space-between;align-items:center"><b>Settings</b><button type="button" id="cfgx">✕</button></div>
-<div class="tabs"><button type="button" data-tab="angel">Angel One</button><button type="button" data-tab="kite">Kite</button><button type="button" data-tab="gemini">Gemini AI</button><button type="button" data-tab="copy">© Copyright</button></div>
+<div class="tabs"><button type="button" data-tab="angel">Angel One</button><button type="button" data-tab="kite">Kite</button><button type="button" data-tab="gemini">Gemini AI</button><button type="button" data-tab="guide">📘 Guide</button><button type="button" data-tab="copy">© Copyright</button></div>
 <div class="mut" id="cfgst"></div>
-<form data-kind="angel" hidden><input type="password" name="api_key" placeholder="API key" autocomplete="new-password"><input type="text" name="client_code" placeholder="Client ID" autocomplete="new-password"><input type="password" name="mpin" placeholder="MPIN" autocomplete="new-password"><input type="password" name="totp_secret" placeholder="TOTP secret (QR கீழே உள்ள நீள key)" autocomplete="new-password"><div class="mut">smartapi.angelone.in. Save ஆனதை மாற்ற அந்த box மட்டும் நிரப்பு.</div><button>Save &amp; Connect</button></form><form data-kind="kite" hidden><input type="password" name="api_key" placeholder="API key" autocomplete="new-password"><input type="password" name="api_secret" placeholder="API secret" autocomplete="new-password"><div class="mut">Live data-க்கு ₹500/மாதம் plan. Redirect URL: <span id="cfgurl"></span></div><button>Save &amp; Connect</button></form><form data-kind="gemini" hidden><input type="password" name="api_key" placeholder="API key" autocomplete="new-password"><div class="mut">aistudio.google.com/api-keys</div><button>Save &amp; Connect</button></form>__CPR__<div class="mut" id="cfgnote" style="margin-top:8px"></div></div></div>
+<form data-kind="angel" hidden><input type="password" name="api_key" placeholder="API key" autocomplete="new-password"><input type="text" name="client_code" placeholder="Client ID" autocomplete="new-password"><input type="password" name="mpin" placeholder="MPIN" autocomplete="new-password"><input type="password" name="totp_secret" placeholder="TOTP secret (QR கீழே உள்ள நீள key)" autocomplete="new-password"><div class="mut">smartapi.angelone.in. Save ஆனதை மாற்ற அந்த box மட்டும் நிரப்பு.</div><button>Save &amp; Connect</button></form><form data-kind="kite" hidden><input type="password" name="api_key" placeholder="API key" autocomplete="new-password"><input type="password" name="api_secret" placeholder="API secret" autocomplete="new-password"><div class="mut">Live data-க்கு ₹500/மாதம் plan. Redirect URL: <span id="cfgurl"></span></div><button>Save &amp; Connect</button></form><form data-kind="gemini" hidden><input type="password" name="api_key" placeholder="API key" autocomplete="new-password"><div class="mut">aistudio.google.com/api-keys</div><button>Save &amp; Connect</button></form>
+<div id="cfgguide" hidden style="text-align:left;line-height:1.6;max-height:60vh;overflow:auto">
+<b style="color:#f5b81f">1) Angel One API key எப்படி வாங்குறது</b>
+<ol style="padding-left:18px;margin:6px 0">
+<li><a href="https://smartapi.angelone.in" target="_blank" rel="noopener" style="color:#f5b81f">smartapi.angelone.in</a>-ல் உங்க Angel One trading account கொண்டு Login செய்.</li>
+<li>"Create new App" → App type: <b>Trading / Market Data</b> → Create.</li>
+<li>கிடைக்கும் <b>API key</b>-ஐ Angel One tab-ல் முதல் box-ல் paste செய்.</li>
+<li><b>Client ID</b> = உங்க Angel login-ல் இருக்கிற Client Code (உதா: A123456).</li>
+<li><b>MPIN</b> = App/Web login-ல் நீங்க போடற 4 இலக்க MPIN.</li>
+<li><b>TOTP secret</b>: Angel One app-ல் Profile → My Settings → Enable TOTP → QR காட்டும்போது அதுக்கு கீழே "Manual key / Secret key" என்று ஒரு நீண்ட எழுத்து (A-Z, 2-7) இருக்கும் — அதை copy பண்ணு. (QR scan பண்ணி கிடைக்கிற 6 இலக்க code இல்ல, அந்த secret key தான் வேணும்.)</li>
+<li>எல்லாம் நிரப்பி Save &amp; Connect அழுத்து. "Angel One connect ஆச்சு" என்று வந்தா ரெடி — இனி Yahoo delay இல்லாம நேரடி live data வரும்.</li>
+</ol>
+<b style="color:#f5b81f">2) Gemini AI key எப்படி வாங்குறது</b>
+<ol style="padding-left:18px;margin:6px 0">
+<li><a href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener" style="color:#f5b81f">aistudio.google.com/api-keys</a>-ல் உங்க Google account-ல் Login செய்.</li>
+<li>"Create API key" → புது project அல்லது இருக்கிற project தேர்ந்தெடு.</li>
+<li>கிடைக்கிற key-ஐ Gemini AI tab-ல் paste செய்து Save &amp; Connect அழுத்து.</li>
+<li>இது வேல் நண்பன்-ன் குரல் பேச்சு (chat), English translate, pre-open bias சொல்றதுக்கு பயன்படும். Free tier-ல் ஒரு நாளைக்கு limit முடிஞ்சா "free limit தீர்ந்தது" என்று காட்டும் — மறுநாள் தானா ரீசெட் ஆகும்.</li>
+</ol>
+<b style="color:#f5b81f">3) App-ஐ எப்படி use பண்றது</b>
+<ol style="padding-left:18px;margin:6px 0">
+<li>இடது பக்கம் symbol (RELIANCE, TCS, NIFTY...) type செய்து <b>+ Add</b> — அதிகபட்சம் 8 stock.</li>
+<li>காலை 9:00 app-ஐ திற. 9:12-க்கு pre-open விலையை type செய். 9:15-ல் ஓப்பன் bias சொல்லும். 9:30 முதல் live signal வரும்.</li>
+<li>Signal box-ல் Side (CALL/PUT), Entry, SL, Target, Chance % எல்லாம் தெரியும் — இது indication மட்டும், order தானா போடாது.</li>
+<li>வலது பக்கம் AppLock-ல் password வச்சா window lock ஆகும்; pet mode-ல் இருந்தும் signal சொல்லிக்கிட்டே இருக்கும்.</li>
+<li>App, Pet ரெண்டுக்கும் தனி on/off switch இருக்கு — Pet மட்டும் வச்சா desktop-ல சின்ன நண்பன் மாதிரி ஓடும்.</li>
+<li>🔊 பக்கத்துல Volume, Mute, தமிழ்/English குரல் மாத்த முடியும்.</li>
+</ol>
+<b style="color:#f5b81f">4) Microsoft Store-ல போட போறீங்களா?</b>
+<p class="mut">Paid license / subscription setup பத்தி முழு விளக்கம் chat-ல் கேளு — Partner Center account, MSIX packaging, Store-ன் சொந்த subscription API இதெல்லாம் step-by-step சொல்றேன். இந்த panel-ல சுருக்கமா போட முடியாத அளவுக்கு பெரிய பதில் அது.</p>
+</div>
+__CPR__<div class="mut" id="cfgnote" style="margin-top:8px"></div></div></div>
 <script>{ const t = document.getElementById("talk"); if (t) t.parentElement.prepend(document.getElementById("sbox")); }   // right panel-ன் மேலே
 const picked = () => typeof tab === "string" ? tab : null;   // screen-ல் தேர்ந்த symbol
 (() => {
@@ -84,8 +115,9 @@ let tab = "angel", status = {};
 const show = () => {
   forms.forEach(f => f.hidden = f.dataset.kind !== tab);
   el("cfgcpr").hidden = tab !== "copy";
+  el("cfgguide").hidden = tab !== "guide";
   document.querySelectorAll("#cfg [data-tab]").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
-  el("cfgst").textContent = status[tab] || "";
+  el("cfgst").textContent = tab === "guide" || tab === "copy" ? "" : (status[tab] || "");
 };
 const call = async body => {
   const r = await (await post("/api/keys", body)).json();
@@ -123,7 +155,8 @@ setInterval(async () => {
     sb.replaceChildren(Object.assign(document.createElement("b"), {textContent: x.box}), ...(x.side ? [
       `${x.name} · ${x.side} · வலிமை ${x.strength}/3 · ${x.points} pts (${x.pct}%) · ${x.age}s · data ${x.check}`,
       `வேகம்: ${x.momentum} · 5 நிமிட முடிவு: ${x.close} · TRADE CHANCE: ${x.chance} (${x.reason})`,
-      [x.run, x.notes].filter(Boolean).join(" · "), line("Early", t.early) + " | " + line("Confirmed", t.confirmed)]
+      [x.run, x.notes, x.demo ? ("⏳ " + (x.note || "Trial/Subscription")) : x.note].filter(Boolean).join(" · "),
+      line("Early", t.early) + " | " + line("Confirmed", t.confirmed)]
       : [x.check]).map(v => Object.assign(document.createElement("div"), {textContent: v})));
   }
   el("fc").textContent = (cur.indexes.find(i => i.name === sent) || {}).forecast || "";
