@@ -20,3 +20,25 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with: { files: installer/VelNanban-Setup.exe }
+
+      # ---------- MSIX (Microsoft Store) package ----------
+      # Partner Center-ல் Product Identity கிடைச்சதும் AppxManifest.xml-ல்
+      # Identity Name/Publisher-ஐ அதே exact மதிப்புக்கு மாத்தவும்.
+      - name: Generate Store logo PNGs
+        run: python make_store_logos.py
+      - name: Prepare MSIX layout
+        run: |
+          New-Item -ItemType Directory -Force -Path msix_root\Assets
+          Copy-Item dist\VelNanban\* -Destination msix_root -Recurse
+          Copy-Item AppxManifest.xml -Destination msix_root\AppxManifest.xml
+          Copy-Item assets\*.png -Destination msix_root\Assets\
+      - name: Find makeappx.exe
+        id: sdk
+        run: |
+          $mk = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter makeappx.exe |
+                Sort-Object FullName -Descending | Select-Object -First 1
+          echo "makeappx=$($mk.FullName)" >> $env:GITHUB_OUTPUT
+      - name: Build MSIX
+        run: '& "${{ steps.sdk.outputs.makeappx }}" pack /d msix_root /p installer\VelNanban.msix /overwrite'
+      - uses: actions/upload-artifact@v4
+        with: { name: VelNanban-MSIX, path: installer/VelNanban.msix }
