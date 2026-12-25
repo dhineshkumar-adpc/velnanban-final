@@ -12,14 +12,16 @@ RUN_KEY, VALUE = r"Software\Microsoft\Windows\CurrentVersion\Run", "VelNanban"
 
 def load():
     cfg = dict(DEFAULTS)
+    corrupt = False
     try:
         cfg.update(json.loads(FILE.read_text(encoding="utf-8-sig")))
     except FileNotFoundError:
+        cfg["first_install_date"] = dt.date.today().isoformat()
         save(cfg)
     except Exception:
-        pass                # கெட்ட file: அழிக்காதே, default பயன்படுத்து
+        corrupt = True      # கெட்ட file: அழிக்காதே, default பயன்படுத்து (file-ஐ தொடாதே)
     cfg["name"] = str(cfg["name"])[:30]
-    if not cfg.get("first_install_date"):
+    if not corrupt and not cfg.get("first_install_date"):
         cfg["first_install_date"] = dt.date.today().isoformat()
         save(cfg)           # முதல் முறை run ஆகும் நாளை நிரந்தரமா பதிவு செய்
     return cfg
